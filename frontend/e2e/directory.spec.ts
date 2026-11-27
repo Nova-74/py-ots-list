@@ -40,7 +40,10 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
   await page.getByRole("dialog").getByLabel("PvP type").selectOption("open")
   await page.getByLabel("Description").fill("A browser-test fixture")
   await page.getByRole("button", { name: "Check and publish" }).click()
-  await expect(page.getByRole("heading", { name: "Atlas Test World" })).toBeVisible()
+  const detailTitle = page.locator('[data-slot="page-header"]')
+  await expect(detailTitle.getByRole("heading", { name: "Atlas Test World" })).toBeVisible()
+  await expect(detailTitle.getByRole("link", { name: "Back to directory" })).toBeVisible()
+  await expect(detailTitle).toHaveCSS("margin-bottom", "24px")
   await expect(page.getByText("atlas.example:23151")).toBeVisible()
   await expect(page.getByText(/Successful samples: 1/)).toBeVisible()
   await expect(page.locator(".recharts-line-dot")).toBeVisible()
@@ -207,4 +210,32 @@ test("Gooey Nav opens the seams around the current page and rejoins the other li
   await expect(statistics).toHaveCSS("margin-left", "-1px")
   await expect(charts).toHaveCSS("margin-left", "14px")
   await expect(nav.getByRole("link", { name: "Charts" })).toHaveAttribute("aria-current", "page")
+})
+
+
+test("page titles have the same top offset and content gap", async ({ page }) => {
+  const routes = [
+    ["/", "Open Tibia servers", ".directory-results"],
+    ["/statistics", "Statistics", ".totals"],
+    ["/charts", "Charts", ".charts-layout"],
+    ["/account/listings", "My listings", ".account > [data-slot=button]"],
+    ["/account/reset", "Send reset link", ".account > form"],
+  ] as const
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const offsets: number[] = []
+    for (const [url, heading, selector] of routes) {
+      await page.goto(url)
+      const header = page.locator('[data-slot="page-header"]')
+      await expect(header.getByRole("heading", { name: heading, exact: true })).toBeVisible()
+      const content = page.locator(selector)
+      await expect(content).toBeVisible()
+      const [title, firstContent, navigation] = await Promise.all([
+        header.boundingBox(), content.boundingBox(), page.locator(".site-header").boundingBox(),
+      ])
+      expect(firstContent!.y - title!.y - title!.height).toBeCloseTo(24)
+      offsets.push(title!.y - navigation!.y - navigation!.height)
+    }
+    for (const offset of offsets) expect(offset).toBeCloseTo(offsets[0])
+  }
 })

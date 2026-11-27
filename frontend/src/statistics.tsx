@@ -1,4 +1,4 @@
-import { Box, FactLabel, FactList, FactValue, Heading, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, FactLabel, FactList, FactValue, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Stat, type Statistics, useResource } from "./api"
 import { region } from "./i18n"
@@ -24,7 +24,7 @@ function Breakdown({ heading, dimension, rows, t, locale }: Ui & {
 export default function StatsPage({ t, locale }: Ui) {
   const load = useResource<Statistics>("/statistics")
   return <>
-    <Section className="directory-intro"><Heading>{t("stats")}</Heading></Section>
+    <PageHeader title={t("stats")} />
     <Loaded load={load} t={t}>{(data) => <>
       <Totals summary={data.summary} t={t} locale={locale} />
       <Box className="breakdowns">

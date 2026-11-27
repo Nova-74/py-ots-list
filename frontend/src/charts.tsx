@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { ActivityHeatmap, CheckStrip, DivergingChart, RankedBarChart, ShareChart, ShareTimeline, TimeSeriesChart } from "@/components/ui/chart"
-import { Box, Heading, Inline, Link, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, Inline, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { RailToc } from "@/components/ui/rail-toc"
@@ -40,13 +40,10 @@ export default function ChartsPage({ t, locale }: Ui) {
   const format = useChartFormat(locale, range)
 
   return <>
-    <Box className="panel-heading charts-heading">
-      <Heading>{t("charts")}</Heading>
-      <ButtonGroup aria-label={t("chartRange")}>
-        {historyRanges.map((value) => <Button key={value} size="sm" type="button" variant="outline"
-          aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}
-      </ButtonGroup>
-    </Box>
+    <PageHeader title={t("charts")} actions={<ButtonGroup aria-label={t("chartRange")}>
+      {historyRanges.map((value) => <Button key={value} size="sm" type="button" variant="outline"
+        aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}
+    </ButtonGroup>} />
     <Box className="charts-layout">
       <RailToc title={t("chartIndex")} items={sections} />
       <Box className="charts-content">

@@ -1,4 +1,4 @@
-import { Box, ExternalLink, FactLabel, FactList, FactValue, Heading, Link, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, ExternalLink, FactLabel, FactList, FactValue, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
 import { useState } from "react"
 import { ArrowLeft, ExternalLink as ExternalIcon } from "lucide-react"
 import { useParams } from "react-router-dom"
@@ -33,10 +33,13 @@ export default function DetailPage({ t, locale }: Ui) {
   const { id } = useParams()
   const load = useResource<Server>("/servers/" + id)
   return <>
-    <Link className="back" to="/"><ArrowLeft size={16} />{t("back")}</Link>
+    <PageHeader title={load.data?.name ?? t("name")}
+      description={load.data && <Box className="server-title-details">
+        <Text className="number">{address(load.data)}</Text>
+        <ServerStatus server={load.data} t={t} />
+      </Box>}
+      actions={<Link className="back" to="/"><ArrowLeft size={16} />{t("back")}</Link>} />
     <Loaded load={load} t={t}>{(server) => <>
-      <Box className="detail-intro"><Box><Heading>{server.name}</Heading><Text className="number">{address(server)}</Text></Box>
-        <ServerStatus server={server} t={t} /></Box>
       <Section className="detail-panel">
         <FactList className="detail-facts">
           <Box><FactLabel>{t("players")}</FactLabel><FactValue>{server.players ?? "—"} / {server.maximum || "∞"}</FactValue></Box>

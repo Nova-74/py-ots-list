@@ -32,8 +32,10 @@
 .preferences [data-slot=button]:hover { color: var(--foreground); }
 
 .main { padding: clamp(28px, 4vw, 54px) 0 48px; flex: 1; }
-.directory-heading { margin-bottom: 20px; }
-.directory-intro { margin-bottom: 22px; }
+.page-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 24px; margin-bottom: 24px; }
+.page-title { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.server-title-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted-foreground); }
+.server-title-details p { overflow-wrap: anywhere; }
 .directory-results { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
 .search-dock {
   position: fixed;
@@ -140,9 +142,7 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 
 .back { display: inline-flex; gap: 7px; align-items: center; font-size: .875rem; }
 .back:hover { text-decoration: underline; text-underline-offset: 3px; }
-.detail-intro, .panel-heading { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
-.detail-intro { margin: 14px 0 20px; }
-.detail-intro p { margin-top: 6px; color: var(--muted-foreground); }
+.panel-heading { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
 .panel-heading p, .chart-summary { color: var(--muted-foreground); font-size: .8125rem; }
 .detail-panel, .stat-section { border-top: 1px solid var(--border); padding-block: 16px; }
 .detail-facts { display: flex; flex-wrap: wrap; gap: 14px; }
@@ -151,7 +151,6 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .description { white-space: pre-wrap; margin-block: 12px; }
 .detail-panel > .back { margin-top: 12px; }
 .chart { height: 238px; margin: 12px 0 8px; }
-.charts-heading { margin-bottom: 24px; }
 .charts-layout { display: flex; gap: 32px; align-items: flex-start; }
 .charts-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 48px; }
 .charts-section { border-top: 1px solid var(--border); padding-top: 18px; scroll-margin-top: 74px; }
@@ -221,7 +220,7 @@ html:has([data-slot=rail-toc]) { scroll-behavior: smooth; }
 .stat-section :is(td, th):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 
 .account { max-width: 480px; }
-.account h1, .dialog-title { margin-bottom: 16px; }
+.dialog-title { margin-bottom: 16px; }
 .account-dialog { max-height: calc(100dvh - 32px); }
 .dialog-title { font-size: 1.25rem; font-weight: 620; padding-right: 32px; }
 .dialog-close { position: absolute; top: 14px; right: 14px; }
@@ -248,7 +247,7 @@ html:has([data-slot=rail-toc]) { scroll-behavior: smooth; }
   .preferences { order: 2; margin: 0 0 0 auto; padding: 0; border: 0; gap: 0; }
   .preferences [data-slot=button], .actions > [data-slot=button] { padding-inline: 7px; height: 30px; }
   .brand img { width: 23px; height: 23px; }
-  h1.directory-heading { font-size: 1.75rem; }
+  .page-title h1 { font-size: 1.75rem; }
   [data-slot=table] td:first-child small { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .totals { column-gap: 14px; }
   [data-slot=table] th, [data-slot=table] td { padding-inline: 8px; }

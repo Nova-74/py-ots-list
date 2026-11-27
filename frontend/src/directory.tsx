@@ -2,7 +2,7 @@ import { ModelPicker, type PickerOption } from "@/components/ui/model-picker"
 import { PromptBox } from "@/components/ui/prompt-box"
 import { SearchingStatus } from "@/components/ui/ai-status"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Caption, ExternalLink, Form, Heading, Inline, Link, Nav, Section } from "@/components/ui/layout"
+import { Caption, ExternalLink, Form, Inline, Link, Nav, PageHeader, Section } from "@/components/ui/layout"
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Gamepad2, Globe2, Swords, X } from "lucide-react"
 import { type FormEvent } from "react"
 import { useSearchParams } from "react-router-dom"
@@ -86,7 +86,7 @@ export function DirectoryPage({ t, locale }: Ui) {
   }
 
   return <>
-    <Heading className="directory-heading">{t("title")}</Heading>
+    <PageHeader title={t("title")} />
     <Section className="search-dock" aria-label={t("apply")}>
       <Form className="search-form" onSubmit={search}>
         <PromptBox

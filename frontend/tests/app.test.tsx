@@ -534,8 +534,9 @@ describe("search and modal edge cases", () => {
     routes["POST /api/account/sign-in"] = member
     routes["/api/servers/mine"] = { items: [] }
     visit("/account/listings")
-    const heading = await screen.findByRole("heading", { name: "My listings" })
-    fireEvent.click(within(heading.parentElement!).getByRole("link", { name: "Sign in" }))
+    const main = within(screen.getByRole("main"))
+    await main.findByRole("heading", { name: "My listings" })
+    fireEvent.click(await main.findByRole("link", { name: "Sign in" }))
     await screen.findByLabelText("Email")
     fill("Email", "test@example.com")
     fill("Password", "password")

@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { Link } from "react-router-dom"
 
 // Semantic layout and typography for composing shadcn/ui components.
@@ -9,7 +9,14 @@ export function Nav(props: ComponentProps<"nav">) { return <nav {...props} /> }
 export function Section(props: ComponentProps<"section">) { return <section {...props} /> }
 export function Box(props: ComponentProps<"div">) { return <div {...props} /> }
 export function Form(props: ComponentProps<"form">) { return <form {...props} /> }
-export function Heading(props: ComponentProps<"h1">) { return <h1 {...props} /> }
+export function PageHeader({ title, description, actions }: {
+  title: string; description?: ReactNode; actions?: ReactNode
+}) {
+  return <header className="page-header" data-slot="page-header">
+    <Box className="page-title"><h1>{title}</h1>{description}</Box>
+    {actions}
+  </header>
+}
 export function Subheading(props: ComponentProps<"h2">) { return <h2 {...props} /> }
 export function Text(props: ComponentProps<"p">) { return <p {...props} /> }
 export function Inline(props: ComponentProps<"span">) { return <span {...props} /> }

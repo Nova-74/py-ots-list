@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { Box, Caption, Form, Heading, Link, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, Caption, Form, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
@@ -117,7 +117,7 @@ export function AccountPage(props: Context & { onNew: () => void }) {
   const { action } = useParams()
   const { t, locale } = props
   if (action === "listings") return <Section className="account">
-    <Heading>{t("myServers")}</Heading>
+    <PageHeader title={t("myServers")} />
     <SessionContent {...props}>{(session) => session.email
       ? <>
         <Button type="button" variant="outline" onClick={props.onNew}>{t("newListing")}</Button>
@@ -128,7 +128,7 @@ export function AccountPage(props: Context & { onNew: () => void }) {
   </Section>
   if (action !== "reset" && action !== "reset-confirm") return <Text className="message">{t("not_found")}</Text>
   return <Section className="account">
-    <Heading>{t(titles[action])}</Heading>
+    <PageHeader title={t(titles[action])} />
     <SessionContent {...props}>{(session) =>
       <AccountForm key={action} action={action} session={session} t={t} locale={locale} />}
     </SessionContent>
