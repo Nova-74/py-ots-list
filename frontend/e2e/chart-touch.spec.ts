@@ -105,6 +105,7 @@ test("tap chart points, heatmap cells, client slices and chart legends", async (
   await expect(pvpBands.first()).toHaveCSS("fill-opacity", "1")
 
   await page.goto("/servers/42")
+  await expect(page).toHaveURL(/\/servers\/atlas-42$/)
   await page.locator(".recharts-line-dot").nth(1).tap()
   await expect(tooltip.getByText("24", { exact: true })).toBeVisible()
 })

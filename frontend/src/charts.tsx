@@ -5,7 +5,7 @@ import { ActivityHeatmap, DivergingChart, RankedBarChart, ShareChart, ShareTimel
 import { Box, PageHeader, PageSection, Text } from "@/components/ui/layout"
 import { historyRanges, type ActivityPoint, type ChartHistory, type DailyMovers, type Load, type HistoryRange, type Popularity, type ShareHistory, useResource } from "./api"
 import { pvpTypes, type Pvp } from "./i18n"
-import { Loaded, type Ui } from "./shared"
+import { Loaded, serverPath, type Ui } from "./shared"
 
 function useChartFormat(locale: Ui["locale"], range: HistoryRange) {
   const tick = new Intl.DateTimeFormat(locale, range === "24h"
@@ -102,7 +102,7 @@ function PlayerChanges({ daily, timeline, t, locale }: Ui & {
     <PageSection level={3} title={t("netMovers")} actions={<Text>{t("dailyComparison")}</Text>}>
       <Loaded load={daily} t={t}>{({ gains, losses, comparable }) => {
         const rows = [...gains, ...losses].map(({ server_id, name, change }) => ({
-          id: server_id, name, value: change, href: `/servers/${server_id}`,
+          id: server_id, name, value: change, href: serverPath({ id: server_id, name }),
         }))
         return rows.length ? <DivergingChart label={t("netMovers")} rows={rows} format={signed} />
           : <Text className="chart-summary">{t(comparable ? "flatMovers" : "sparseMovers")}</Text>
@@ -111,7 +111,7 @@ function PlayerChanges({ daily, timeline, t, locale }: Ui & {
     <PageSection level={3} title={t("drops")}>
       <Loaded load={timeline} t={t}>{({ drops }) => drops.length
         ? <RankedBarChart label={t("drops")} max={1} format={signed} tone="decline"
-          rows={drops.map(({ server_id, name, change }) => ({ id: server_id, name, value: change, href: `/servers/${server_id}` }))} />
+          rows={drops.map(({ server_id, name, change }) => ({ id: server_id, name, value: change, href: serverPath({ id: server_id, name }) }))} />
         : <Text className="chart-summary">{t("noDrops")}</Text>}</Loaded>
     </PageSection>
   </Box>
@@ -144,7 +144,7 @@ function PlayerPopularity({ data, clientColors, format, t }: { data: Popularity;
     id: name, name: t(name || "unknownChartCategory"), value: players,
     color: pvpColors.get(versionKey(name)),
   }))
-  const worldRows = worlds.map(({ id, name, players }) => ({ id, name, value: players, href: `/servers/${id}` }))
+  const worldRows = worlds.map((world) => ({ id: world.id, name: world.name, value: world.players, href: serverPath(world) }))
   return <>
     <Box className="chart-pair">
       <PageSection level={3} title={t("clientShare")}>

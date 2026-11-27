@@ -125,7 +125,7 @@ export function App() {
       <Suspense fallback={<Pending t={t} />}>
         <Routes>
           <Route index element={directory} />
-          <Route path="servers/:id" element={<DetailPage {...ui} />} />
+          <Route path="servers/:listing" element={<DetailPage {...ui} />} />
           <Route path="statistics" element={<StatsPage {...ui} />} />
           <Route path="charts" element={<ChartsPage {...ui} />} />
           <Route path="account/add" element={directory} />

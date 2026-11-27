@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Directory, useResource } from "./api"
 import { pvpTypes, region, type Key } from "./i18n"
-import { address, Loaded, Totals, type Ui } from "./shared"
+import { address, Loaded, serverPath, Totals, type Ui } from "./shared"
 
 const columns = [
   { name: "name", defaultDirection: "asc" },
@@ -132,7 +132,7 @@ export function DirectoryPage({ t, locale }: Ui) {
             })}
           </TableRow></TableHeader>
           <TableBody>{data.items.map((server) => <TableRow key={server.id} data-status={server.status}>
-            <TableCell><Link className="server-link" to={`/servers/${server.id}`}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
+            <TableCell><Link className="server-link" to={serverPath(server)}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
             <TableCell className="number">
               {server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption>
               {server.dailyPlayerChange != null && <Caption className="player-change"

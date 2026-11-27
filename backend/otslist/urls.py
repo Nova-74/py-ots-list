@@ -29,7 +29,7 @@ urlpatterns = [
     path("", views.shell),
     path("statistics", views.shell),
     path("charts", views.shell),
-    path("servers/<int:server_id>", views.shell),
+    path("servers/<slug:listing>", views.shell),
     path("account/<slug:action>", views.shell),
 ]
 handler404 = views.missing

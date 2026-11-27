@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
 import { AccountPage } from "../src/account"
 import { errorKey, region, translator } from "../src/i18n"
+import { serverPath } from "../src/shared"
 import type { Server, Session } from "../src/api"
 
 const server: Server = {
@@ -238,6 +239,13 @@ describe("directory and preferences", () => {
 })
 
 describe("server information", () => {
+  it("builds hyphenated server names and keeps duplicate names distinct", () => {
+    const name = " Łódź — Mega World 2! "
+    expect(serverPath({ id: 42, name })).toBe("/servers/lodz-mega-world-2-42")
+    expect(serverPath({ id: 43, name })).toBe("/servers/lodz-mega-world-2-43")
+    expect(serverPath({ id: 44, name: "🐉" })).toBe("/servers/server-44")
+  })
+
   it("loads the detail chart and changes its range", async () => {
     routes["/api/servers/42"] = server
     routes["/api/servers/42/history"] = { interval: 300, points: [
@@ -247,7 +255,8 @@ describe("server information", () => {
     visit("/servers/42")
     await screen.findByRole("heading", { name: server.name })
     expect(screen.getByRole("link", { name: "Website" })).toHaveAttribute("href", server.website)
-    await screen.findByText(/Successful samples: 2/)
+    const samples = await screen.findByText("Successful samples")
+    expect(samples.nextElementSibling).toHaveTextContent("2")
     click("7d")
     await screen.findByText("No successful checks in this period.")
     expect(screen.getByText("Hourly peaks")).toBeVisible()
@@ -256,9 +265,10 @@ describe("server information", () => {
   it("shows unavailable optional information", async () => {
     routes["/api/servers/43"] = { ...bare, discord: { status: "verified", url: null, members: null, online: null, checkedAt: null } }
     routes["/api/servers/43/history"] = { interval: 300, points: Array.from({ length: 16 }, (_item, i) => ({ at: 1796522300000 + i * 300000, players: i + 1 })) }
-    visit("/servers/43")
-    await screen.findByText("— / ∞")
-    await screen.findByText(/Successful samples: 16/)
+    const { container } = visit("/servers/bare-fixture-43")
+    const samples = await screen.findByText("Successful samples")
+    expect(samples.nextElementSibling).toHaveTextContent("16")
+    expect(within(container.querySelector(".server-metrics")!).getByText("/ ∞")).toBeVisible()
     expect(screen.queryByRole("link", { name: "Website" })).not.toBeInTheDocument()
   })
 
@@ -325,7 +335,7 @@ describe("server information", () => {
     expect(first).not.toHaveAttribute("data-state", "closed")
     expect(screen.queryByRole("navigation", { name: "On this page" })).not.toBeInTheDocument()
     const movers = within(await screen.findByRole("list", { name: "Net movers" }))
-    expect(movers.getByRole("link", { name: "Bare Fixture" })).toHaveAttribute("href", "/servers/43")
+    expect(movers.getByRole("link", { name: "Bare Fixture" })).toHaveAttribute("href", "/servers/bare-fixture-43")
     expect(movers.getByText("-5%")).toBeVisible()
     expect(movers.getByText("+26%")).toBeVisible()
     const drops = within(screen.getByRole("list", { name: "Biggest drops" }))
@@ -454,10 +464,13 @@ describe("server information", () => {
     expect(within(offline).queryByTitle("Last 24h vs. previous 24h")).not.toBeInTheDocument()
   })
 
-  it("covers unknown routes and actions", () => {
+  it("covers unknown routes, server URLs and actions", async () => {
     const page = visit("/missing")
     expect(screen.getByText("Page not found.")).toBeVisible()
     page.unmount()
+    const invalidServer = visit("/servers/unknown-listing")
+    expect(await screen.findByText("Page not found.")).toBeVisible()
+    invalidServer.unmount()
     visit("/account/unknown")
     expect(screen.getByText("Page not found.")).toBeVisible()
   })

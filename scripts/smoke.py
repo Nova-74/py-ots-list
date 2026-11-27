@@ -51,6 +51,7 @@ def main():
         checks()
         row, = json.loads(get("/api/servers"))["items"]
         assert row["name"] == "Docker Fixture" and row["players"] == 9
+        assert b"OTS List" in get(f"/servers/docker-fixture-{row['id']}")
         assert 9 in {point["players"] for point in json.loads(get(f"/api/servers/{row['id']}/history"))["points"]}
         ENV["OTS_DEMO"] = "1"
         compose("up", "--detach", "--wait", "--no-build")

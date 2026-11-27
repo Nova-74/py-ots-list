@@ -44,3 +44,9 @@ export function ServerStatus({ server, t }: { server: Server; t: Translate }) {
 export function address(server: Server) {
   return server.host.includes(":") ? `[${server.host}]:${server.port}` : `${server.host}:${server.port}`
 }
+
+export function serverPath({ id, name }: Pick<Server, "id" | "name">) {
+  const slug = name.normalize("NFKD").toLowerCase().replace(/ł/g, "l").replace(/\p{Mark}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+  return `/servers/${slug || "server"}-${id}`
+}
