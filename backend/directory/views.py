@@ -16,6 +16,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import (
+    Avg,
     Case,
     Count,
     ExpressionWrapper,
@@ -28,7 +29,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Cast, Lower, NullIf, Replace, StrIndex, Substr, TruncHour
+from django.db.models.functions import Cast, Lower, NullIf, Replace, Round, StrIndex, Substr, TruncHour
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -366,6 +367,31 @@ def history(request, server_id):
     )
 
 
+def chart_changes(start, end, period):
+    window = timedelta(hours=1 if period == "24h" else 24)
+    minimum_checks = 6 if period == "24h" else 12
+    first = Q(at__gte=start, at__lt=start + window)
+    last = Q(at__gt=end - window, at__lte=end)
+    changes = list(
+        Sample.objects.filter(first | last, players__isnull=False, server__in=public_servers())
+        .values("server_id", name=F("server__name"))
+        .alias(
+            first_checks=Count("pk", filter=first),
+            last_checks=Count("pk", filter=last),
+        )
+        .filter(first_checks__gte=minimum_checks, last_checks__gte=minimum_checks)
+        .annotate(
+            change=Cast(Round(Avg("players", filter=last) - Avg("players", filter=first)), IntegerField())
+        )
+        .exclude(change=0)
+        .order_by("-change", "server_id")
+    )
+    return {
+        "gains": [row for row in changes if row["change"] > 0][:5],
+        "losses": [row for row in reversed(changes) if row["change"] < 0][:5],
+    }
+
+
 @api("GET")
 def charts(request):
     period = request.GET.get("range", "24h")
@@ -404,7 +430,36 @@ def charts(request):
     for stamp in range(first, last + 1, interval):
         players, online = totals.get(stamp, (None, None))
         points.append({"at": stamp * 1000, "players": players, "online": online})
-    return JsonResponse({"points": points})
+    return JsonResponse({"points": points, **chart_changes(start, current_time, period)})
+
+
+@api("GET")
+def chart_popularity(request):
+    rows = public_servers().filter(fresh(now()), players__gt=0)
+    pvp = Case(When(pvp__in=PVP_TYPES, then=F("pvp")), default=Value(""))
+
+    def share_for(category):
+        groups = (
+            rows.values(category=category)
+            .annotate(player_count=Sum("players"))
+            .order_by("-player_count", "category")
+            .values_list("category", "player_count")
+        )
+        return [{"name": name, "players": players} for name, players in groups]
+
+    client_share = share_for(F("client"))
+    known = [entry for entry in client_share if entry["name"]]
+    client = known[:5] + [entry for entry in client_share if not entry["name"]]
+    other = sum(entry["players"] for entry in known[5:])
+    if other:
+        client.append({"name": None, "players": other})
+    return JsonResponse(
+        {
+            "total": sum(entry["players"] for entry in client_share),
+            "client": client,
+            "pvp": share_for(pvp),
+        }
+    )
 
 
 @api("GET")

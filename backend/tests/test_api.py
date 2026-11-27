@@ -382,6 +382,94 @@ def test_charts_use_the_latest_public_check_in_each_interval(client, monkeypatch
     assert monthly[-193]["online"] == 2
 
 
+def test_chart_movers_compare_two_sampled_windows_and_rank_signed_changes(client, monkeypatch):
+    owner = account()
+    end = now().replace(minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(views, "now", lambda: end)
+    start = end - timedelta(days=1)
+    rows = {
+        label: add(owner, f"{label}.example", end - timedelta(days=8))
+        for label in ("gain", "small-gain", "loss", "steady", "short", "hidden", "blocked")
+    }
+    for label, row in rows.items():
+        Server.objects.filter(pk=row.pk).update(
+            name=label, hidden=label == "hidden", blocked=label == "blocked"
+        )
+    for label, before, after, count in [
+        ("gain", 5, 40, 6),
+        ("small-gain", 12, 20, 6),
+        ("loss", 35, 7, 6),
+        ("steady", 10, 10, 6),
+        ("short", 0, 999, 5),
+        ("hidden", 0, 500, 6),
+        ("blocked", 999, 0, 6),
+    ]:
+        for index in range(count):
+            offset = timedelta(minutes=5 * index + 1)
+            Sample.objects.create(server=rows[label], at=start + offset, players=before + index)
+            Sample.objects.create(
+                server=rows[label], at=end - timedelta(hours=1) + offset, players=after + index
+            )
+    Sample.objects.create(server=rows["gain"], at=end, players=None)
+    Sample.objects.create(server=rows["short"], at=end, players=None)
+    Sample.objects.create(server=rows["gain"], at=start + timedelta(hours=2), players=999)
+    result = client.get("/api/charts", {"range": "24h"}).json()
+    assert [(change["name"], change["change"]) for change in result["gains"]] == [
+        ("gain", 35),
+        ("small-gain", 8),
+    ]
+    assert result["losses"] == [{"server_id": rows["loss"].pk, "name": "loss", "change": -28}]
+    assert client.get("/api/charts", {"range": "7d"}).json()["gains"] == []
+
+
+def test_chart_popularity_weights_categories_by_fresh_players(client, monkeypatch):
+    owner = account()
+    stamp = now()
+    monkeypatch.setattr(views, "now", lambda: stamp)
+    url = "/api/charts/popularity"
+    assert client.get(url).json() == {"total": 0, "client": [], "pvp": []}
+    for idx, (version, pvp, players) in enumerate(
+        [
+            ("15.25", "open", 100),
+            ("15.25", "optional", 15),
+            ("7.40", "optional", 80),
+            ("10.98", "open", 40),
+            ("13.10", "retro", 30),
+            ("8.60", "fun", 20),
+            ("12.00", "open", 10),
+            ("9.10", "open", 5),
+            ("", "unsupported", 3),
+            ("", "", 7),
+        ]
+    ):
+        row = add(owner, f"protocol-{idx}.example", stamp)
+        Server.objects.filter(pk=row.pk).update(client=version, pvp=pvp, players=players)
+    for index, flags in enumerate(
+        [{"online": False}, {"hidden": True}, {"blocked": True}, {"last_checked": stamp - timedelta(days=1)}]
+    ):
+        row = add(owner, f"excluded-{index}.example", stamp)
+        Server.objects.filter(pk=row.pk).update(client="ignored", players=100, **flags)
+
+    result = client.get(url).json()
+    assert result["total"] == 310
+    assert [(group["name"], group["players"]) for group in result["client"]] == [
+        ("15.25", 115),
+        ("7.40", 80),
+        ("10.98", 40),
+        ("13.10", 30),
+        ("8.60", 20),
+        ("", 10),
+        (None, 15),
+    ]
+    assert [(group["name"], group["players"]) for group in result["pvp"]] == [
+        ("open", 155),
+        ("optional", 95),
+        ("retro", 30),
+        ("fun", 20),
+        ("", 10),
+    ]
+
+
 def test_worker_loss_recovery_and_pruning(transactional_db, monkeypatch):
     user = account()
     instant = now()

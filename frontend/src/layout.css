@@ -156,10 +156,23 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .chart-pair > section { flex: 1 1 320px; min-width: 0; }
 .charts-activity .chart { height: 220px; margin-top: 4px; }
 .charts-activity .chart-summary { margin-top: 8px; }
-.charts-breakdowns { border-top: 1px solid var(--border); padding-top: 16px; }
+.charts-movers, .charts-popularity { border-top: 1px solid var(--border); padding-top: 16px; }
+.charts-movers { margin-top: 24px; }
+.charts-movers > .chart-pair, .charts-popularity > .chart-pair, .charts-movers > .chart-summary { margin-top: 10px; }
+.charts-movers .chart-pair h2, .charts-popularity .chart-pair h2 { font-size: .875rem; }
+.share-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 12px; }
+.share-ring { position: relative; flex: 0 0 154px; }
+.share-ring > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 650; pointer-events: none; }
+.share-legend { flex: 1 1 180px; min-width: 0; font-size: .8125rem; }
+.share-row, .share-name { display: flex; align-items: center; gap: 8px; }
+.share-row { justify-content: space-between; padding-block: 4px; }
+.share-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.share-name > span:first-child { flex: 0 0 8px; height: 8px; border-radius: 2px; }
+.share-percent { min-width: 3.75em; text-align: right; color: var(--muted-foreground); }
 .ranked-chart { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
 .ranked-label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 5px; font-size: .875rem; }
-.ranked-label span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ranked-label > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.ranked-label a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ranked-label .number { font-weight: 600; }
 .ranked-track { height: 6px; border-radius: 4px; background: var(--muted); }
 .ranked-track > div { height: 100%; border-radius: inherit; background: var(--muted-foreground); }

@@ -276,13 +276,16 @@ describe("server information", () => {
       { at: at + 300000, players: null, online: null },
       { at: at + 600000, players: 42, online: 5 },
     ]
-    routes["/api/charts?range=24h"] = { points }
-    routes["/api/charts?range=7d"] = { points: [{ at, players: null, online: null }] }
-    routes["/api/charts?range=30d"] = { points: [{ at, players: 0, online: 0 }] }
-    routes["/api/statistics"] = {
-      summary: many.summary,
-      country: [{ country: "PL", servers: 3, players: 42 }],
-      engine: [{ engine: "Canary", servers: 3, players: 42 }],
+    const gains = [{ server_id: 42, name: "Atlas Fixture", change: 26 }]
+    const losses = [{ server_id: 43, name: "Bare Fixture", change: -5 }]
+    const noMovers = { gains: [], losses: [] }
+    routes["/api/charts?range=24h"] = { points, gains, losses }
+    routes["/api/charts?range=7d"] = { points: [{ at, players: null, online: null }], ...noMovers }
+    routes["/api/charts?range=30d"] = { points: [{ at, players: 0, online: 0 }], ...noMovers }
+    routes["/api/charts/popularity"] = {
+      total: 50,
+      client: [{ name: "15.25", players: 25 }, { name: "", players: 15 }, { name: null, players: 10 }],
+      pvp: [{ name: "open", players: 20 }, { name: "", players: 30 }],
     }
     visit()
     const charts = screen.getByRole("link", { name: "Charts", exact: true })
@@ -292,10 +295,22 @@ describe("server information", () => {
     expect(await screen.findByRole("region", { name: "Responding servers" })).toBeVisible()
     expect(screen.getByRole("region", { name: "Players online" })).toBeVisible()
     expect(screen.getByText("Five-minute intervals")).toBeVisible()
-    expect(within(await screen.findByRole("list", { name: "Top countries by listings" })).getByText("Poland")).toBeVisible()
-    expect(within(screen.getByRole("list", { name: "Top engines by listings" })).getByText("Canary")).toBeVisible()
+    const increases = within(screen.getByRole("list", { name: "Biggest gains" }))
+    expect(increases.getByRole("link", { name: "Atlas Fixture" })).toHaveAttribute("href", "/servers/42")
+    expect(increases.getByText("+26")).toBeVisible()
+    expect(within(screen.getByRole("list", { name: "Biggest losses" })).getByText("-5")).toBeVisible()
+    const versions = within(await screen.findByRole("list", { name: "Client version share" }))
+    expect(versions.getByText("15.25")).toBeVisible()
+    expect(versions.getByText("50%")).toBeVisible()
+    expect(versions.getByText("Not reported")).toBeVisible()
+    expect(versions.getByText("Other versions")).toBeVisible()
+    expect(within(screen.getByRole("list", { name: "PvP type share" })).getByText("Open PvP")).toBeVisible()
+    expect(screen.queryByRole("heading", { name: "Top countries by listings" })).not.toBeInTheDocument()
     click("7d")
     expect(await screen.findByText("No checks in this period.")).toBeVisible()
+    expect(screen.getByText("No comparable gains in this range.")).toBeVisible()
+    expect(screen.getByText("No comparable losses in this range.")).toBeVisible()
+    expect(screen.getByText(/first and last 24 hours/)).toBeVisible()
     expect(screen.getByText("Hourly intervals")).toBeVisible()
     expect(screen.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true")
     click("30d")
@@ -303,11 +318,11 @@ describe("server information", () => {
   })
 
   it("shows empty live charts before the first check", async () => {
-    routes["/api/charts?range=24h"] = { points: [] }
-    routes["/api/statistics"] = { summary: empty.summary, country: [], engine: [] }
+    routes["/api/charts?range=24h"] = { points: [], gains: [], losses: [] }
+    routes["/api/charts/popularity"] = { total: 0, client: [], pvp: [] }
     visit("/charts")
     expect(await screen.findByText("No checks in this period.")).toBeVisible()
-    expect(screen.getAllByText("No servers found")).toHaveLength(2)
+    expect(await screen.findByText("No players reported online.")).toBeVisible()
   })
 
   it("covers unknown routes and actions", () => {

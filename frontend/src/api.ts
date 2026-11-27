@@ -15,7 +15,17 @@ export type Stat = { servers: number; players: number }
 export type Statistics = { summary: Summary; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
 export const historyRanges = ["24h", "7d", "30d"] as const
 export type HistoryRange = (typeof historyRanges)[number]
-export type ChartHistory = { points: { at: number; players: number | null; online: number | null }[] }
+export type PlayerChange = { server_id: number; name: string; change: number }
+export type ChartHistory = {
+  points: { at: number; players: number | null; online: number | null }[]
+  gains: PlayerChange[]
+  losses: PlayerChange[]
+}
+export type Popularity = {
+  total: number
+  client: { name: string | null; players: number }[]
+  pvp: { name: Pvp | ""; players: number }[]
+}
 export type History = { points: { at: number; players: number | null }[]; interval: number }
 
 export async function request<T>(path: string, options?: RequestInit) {
