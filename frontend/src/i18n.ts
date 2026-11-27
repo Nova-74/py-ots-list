@@ -11,6 +11,7 @@ const copy = {
   discordPending: ["Discord invite awaiting verification", "Zaproszenie Discord czeka na weryfikację"],
   discordVerified: ["Discord invite verified", "Zweryfikowane zaproszenie Discord"],
   discordExpired: ["Discord invite expired", "Zaproszenie Discord wygasło"],
+  discord: ["Discord", "Discord"],
   discordMembers: ["Discord members", "Członkowie Discorda"],
   discordOnline: ["Online on Discord", "Online na Discordzie"],
   joinDiscord: ["Join Discord", "Dołącz na Discordzie"],

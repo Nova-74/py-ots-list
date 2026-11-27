@@ -413,11 +413,21 @@ describe("server information", () => {
 
   it("shows a verified invite and approximate counts in the directory and detail", async () => {
     const discord = { status: "verified", url: "https://discord.gg/abc", members: 123, online: 12, checkedAt: "2026-11-27T14:00:00Z" }
-    routes["/api/servers"] = { ...many, items: [{ ...server, discord }, bare] }
+    routes["/api/servers"] = routes["/api/servers?sort=discordMembers&direction=desc"] = {
+      ...many, items: [{ ...server, discord }, bare],
+    }
     routes["/api/servers/42"] = { ...server, discord }
     routes["/api/servers/42/history"] = { points: [] }
     visit()
-    expect(await screen.findByText(/123/)).toBeVisible()
+    const table = within(await screen.findByRole("table", { name: "Directory" }))
+    const headers = table.getAllByRole("columnheader")
+    const discordHeader = table.getByRole("columnheader", { name: "Discord", exact: true })
+    expect(headers.slice(1, 3)).toEqual([table.getByRole("columnheader", { name: "Players online" }), discordHeader])
+    const row = table.getByRole("row", { name: /Atlas Fixture/ })
+    expect(within(row).getAllByRole("cell")[2]).toHaveTextContent("≈123")
+    fireEvent.click(within(discordHeader).getByRole("button"))
+    expect(discordHeader).toHaveAttribute("aria-sort", "descending")
+    expect(fetcher).toHaveBeenLastCalledWith("/api/servers?sort=discordMembers&direction=desc", expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(screen.getByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)
     fireEvent.click(screen.getByRole("link", { name: server.name }))
     expect(await screen.findByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)

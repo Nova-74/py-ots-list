@@ -15,12 +15,12 @@ import { address, Loaded, Totals, type Ui } from "./shared"
 const columns = [
   { name: "name", defaultDirection: "asc" },
   { name: "players", defaultDirection: "desc" },
+  { name: "discordMembers", label: "discord", defaultDirection: "desc" },
   { name: "uptime", defaultDirection: "desc" },
   { name: "client", defaultDirection: "asc" },
   { name: "country", defaultDirection: "asc" },
   { name: "pvp", defaultDirection: "asc" },
   { name: "exp", defaultDirection: "desc" },
-  { name: "discordMembers", defaultDirection: "desc" },
 ] as const
 
 export function DirectoryPage({ t, locale }: Ui) {
@@ -125,7 +125,7 @@ export function DirectoryPage({ t, locale }: Ui) {
               return <TableHead key={column.name} scope="col"
                 aria-sort={active ? (sortedDirection === "asc" ? "ascending" : "descending") : undefined}>
                 <Button variant="ghost" size="sm" className="sort-header" onClick={() => changeSort(column)}>
-                  {t(column.name)}<Icon aria-hidden="true" />
+                  {t("label" in column ? column.label : column.name)}<Icon aria-hidden="true" />
                 </Button>
               </TableHead>
             })}
@@ -133,9 +133,6 @@ export function DirectoryPage({ t, locale }: Ui) {
           <TableBody>{data.items.map((server) => <TableRow key={server.id} data-status={server.status}>
             <TableCell><Link className="server-link" to={`/servers/${server.id}`}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
             <TableCell className="number">{server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption></TableCell>
-            <TableCell className="number">{server.uptime.toLocaleString(locale)}%</TableCell><TableCell>{server.client || "—"}</TableCell>
-            <TableCell>{server.country ? region(locale, server.country) : "—"}</TableCell>
-            <TableCell>{server.pvp ? t(server.pvp) : "—"}</TableCell><TableCell>{server.experience || "—"}</TableCell>
             <TableCell className="number" title={server.discord?.checkedAt
               ? `${t("checkedAt")} ${new Date(server.discord.checkedAt).toLocaleString(locale)}` : undefined}>
               {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}
@@ -143,6 +140,9 @@ export function DirectoryPage({ t, locale }: Ui) {
                 {t("joinDiscord")}
               </ExternalLink></Caption>}
             </TableCell>
+            <TableCell className="number">{server.uptime.toLocaleString(locale)}%</TableCell><TableCell>{server.client || "—"}</TableCell>
+            <TableCell>{server.country ? region(locale, server.country) : "—"}</TableCell>
+            <TableCell>{server.pvp ? t(server.pvp) : "—"}</TableCell><TableCell>{server.experience || "—"}</TableCell>
           </TableRow>)}</TableBody>
         </Table>
         {data.items.length === 0 && <Empty>
