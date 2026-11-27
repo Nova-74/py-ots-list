@@ -40,11 +40,6 @@ export type Popularity = {
   client: { name: string | null; players: number }[]
   pvp: { name: Pvp | ""; players: number }[]
 }
-export type DiscordHistory = {
-  communities: { id: string; name: string; members: number }[]
-  guild: string | null
-  points: { at: number; members: number | null; online: number | null }[]
-}
 export type History = { points: { at: number; players: number | null }[]; interval: number }
 
 export async function request<T>(path: string, options?: RequestInit) {

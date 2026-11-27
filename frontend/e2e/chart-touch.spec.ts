@@ -2,14 +2,16 @@ import { expect, test } from "@playwright/test"
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, timezoneId: "UTC" })
 
-test("tap chart points, heatmap cells, client slices and version legend rows", async ({ page }) => {
+test("tap chart points, heatmap cells, client slices and chart legends", async ({ page }) => {
   const points = [12, 24, 36].map((players, index) => ({
     at: Date.UTC(2026, 10, 23, 14 + index), players, online: 3, checked: 4,
   }))
   const versions = { "value:10.98": 19, "value:15.25": 20, "value:7.40": 1 }
+  const pvp = { "value:open": 15, "value:optional": 25 }
   const clientHistory = { series: Object.keys(versions), points: points.map(({ at }) => ({ at, players: versions })) }
+  const pvpHistory = { series: Object.keys(pvp), points: points.map(({ at }) => ({ at, players: pvp })) }
   await page.route((url) => url.pathname === "/api/charts", (route) =>
-    route.fulfill({ json: { points, drops: [], clientHistory, pvpHistory: { series: [], points: [] } } }))
+    route.fulfill({ json: { points, drops: [], clientHistory, pvpHistory } }))
   await page.route("**/api/charts/popularity", (route) =>
     route.fulfill({ json: {
       total: 40, client: [{ name: "15.25", players: 20 }, { name: "10.98", players: 19 }, { name: "7.40", players: 1 }],
@@ -79,6 +81,28 @@ test("tap chart points, heatmap cells, client slices and version legend rows", a
   await expect(small).toHaveAttribute("aria-pressed", "false")
   await expect(page.getByRole("heading", { name: "Servers checked" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Highest failed-check share" })).toHaveCount(0)
+
+  const version = timeline.getByRole("button", { name: "7.40", exact: true })
+  await expect(version).toHaveCSS("min-height", "44px")
+  await version.tap()
+  await expect(version).toHaveAttribute("aria-pressed", "true")
+  await expect(bands.nth(2)).toHaveCSS("fill-opacity", "1")
+  await expect(bands.first()).toHaveCSS("fill-opacity", "0.25")
+  const pvpTimeline = page.getByRole("region", { name: "PvP type share over time" })
+  const open = pvpTimeline.getByRole("button", { name: "Open PvP", exact: true })
+  const optional = pvpTimeline.getByRole("button", { name: "Optional PvP", exact: true })
+  const pvpBands = pvpTimeline.locator(".recharts-area-area")
+  await open.tap()
+  await expect(open).toHaveAttribute("aria-pressed", "true")
+  await expect(pvpBands.nth(1)).toHaveCSS("fill-opacity", "0.25")
+  await expect(version).toHaveAttribute("aria-pressed", "true")
+  await optional.tap()
+  await expect(open).toHaveAttribute("aria-pressed", "false")
+  await expect(optional).toHaveAttribute("aria-pressed", "true")
+  await expect(pvpBands.first()).toHaveCSS("fill-opacity", "0.25")
+  await optional.tap()
+  await expect(optional).toHaveAttribute("aria-pressed", "false")
+  await expect(pvpBands.first()).toHaveCSS("fill-opacity", "1")
 
   await page.goto("/servers/42")
   await page.locator(".recharts-line-dot").nth(1).tap()

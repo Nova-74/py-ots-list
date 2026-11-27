@@ -2,10 +2,8 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { ActivityHeatmap, DivergingChart, RankedBarChart, ShareChart, ShareTimeline, TimeSeriesChart } from "@/components/ui/chart"
-import { Box, PageHeader, PageSection, Section, Text } from "@/components/ui/layout"
-import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { historyRanges, type ActivityPoint, type ChartHistory, type DailyMovers, type Load, type DiscordHistory, type HistoryRange, type Popularity, type ShareHistory, useResource } from "./api"
+import { Box, PageHeader, PageSection, Text } from "@/components/ui/layout"
+import { historyRanges, type ActivityPoint, type ChartHistory, type DailyMovers, type Load, type HistoryRange, type Popularity, type ShareHistory, useResource } from "./api"
 import { pvpTypes, type Pvp } from "./i18n"
 import { Loaded, type Ui } from "./shared"
 
@@ -66,9 +64,6 @@ export default function ChartsPage({ t, locale }: Ui) {
           <Loaded load={timeline} t={t}>{({ clientHistory, pvpHistory }) =>
             <PopularityHistory client={clientHistory} pvp={pvpHistory} clientColors={clientColors} format={format} t={t} />}</Loaded>
         </PageSection>
-      </PageSection>
-      <PageSection id="discord" title={t("discordCommunity")}>
-        <DiscordPanel range={range} format={format} t={t} />
       </PageSection>
     </Box>
   </>
@@ -188,34 +183,4 @@ function PopularityHistory({ client, pvp, clientColors, format, t }: {
           : <Text className="chart-summary">{t("noShareHistory")}</Text>}
       </PageSection>)}
   </Box>
-}
-
-function DiscordPanel({ range, format, t }: { range: HistoryRange; format: ChartFormat; t: Ui["t"] }) {
-  const [guild, setGuild] = useState("")
-  const load = useResource<DiscordHistory>(`/charts/discord?range=${range}&guild=${encodeURIComponent(guild)}`)
-  const approx = (value: number) => `≈${format.number(value)}`
-  return <Loaded load={load} t={t}>{({ communities, guild: selected, points }) => {
-    if (!communities.length) return <Text className="chart-summary">{t("noDiscord")}</Text>
-    const observed = points.filter(({ members, online }) => members !== null || online !== null)
-    return <>
-      <PageSection level={3} title={t("discordLargest")}>
-        <RankedBarChart label={t("discordLargest")} max={Math.max(1, communities[0].members)}
-        rows={communities.map(({ id, name, members }) => ({ id, name, value: members }))} format={approx} />
-      </PageSection>
-      <Section className="discord-history">
-        <Label className="discord-history-label">{t("discordHistory")}<NativeSelect value={selected!} onChange={(event) => setGuild(event.target.value)}>
-          {communities.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
-        </NativeSelect></Label>
-        {observed.length ? <Box className="chart-pair">
-          {(["members", "online"] as const).map((key) => {
-            const label = t(key === "members" ? "discordMembers" : "discordOnline")
-            return <PageSection key={key} level={3} title={label}>
-              <TimeSeriesChart points={points.map((point) => ({ at: point.at, value: point[key] }))}
-                label={format.date} tickLabel={format.tick} seriesName={label} showDots={observed.length <= 12} />
-            </PageSection>
-          })}
-        </Box> : <Text className="chart-summary">{t("noDiscord")}</Text>}
-      </Section>
-    </>
-  }}</Loaded>
 }

@@ -234,6 +234,7 @@ export function ShareTimeline({ points, series, title, tick, date, percent }: {
   tick: (value: number) => string; date: (value: unknown) => string; percent: (value: number) => string
 }) {
   const { container, mode } = useChartPointer()
+  const [selected, select] = useState<string | null>(null)
   const data = points.map(({ at, players }) => {
     const total = Object.values(players).reduce((sum, value) => sum + value, 0)
     return { at, ...Object.fromEntries(series.map(({ key }) => [key, total ? (players[key] ?? 0) / total : null])) }
@@ -245,13 +246,23 @@ export function ShareTimeline({ points, series, title, tick, date, percent }: {
           <XAxis dataKey="at" tickFormatter={tick} minTickGap={36} stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
           <YAxis domain={[0, 1]} width="auto" tickFormatter={percent} stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
           <ChartTooltip mode={mode} date={date} format={percent} />
-          {series.map(({ key, name, color }) => <Area key={key} dataKey={key} name={name} stackId="share"
-            stroke={color} fill={color} fillOpacity={1} isAnimationActive={false} />)}
+          {series.map(({ key, name, color }) => {
+            const highlighted = selected === key
+            const opacity = selected === null || highlighted ? 1 : 0.25
+            return <Area key={key} dataKey={key} name={name} stackId="share"
+              stroke={color} strokeOpacity={opacity} strokeWidth={highlighted ? 2 : 1}
+              fill={color} fillOpacity={opacity} isAnimationActive={false} />
+          })}
         </AreaChart>
       </ResponsiveContainer>
     </div>
     <ul className="chart-key" aria-label={title}>
-      {series.map(({ key, name, color }) => <li key={key}><span style={{ background: color }} />{name}</li>)}
+      {series.map(({ key, name, color }) => <li key={key}>
+        <Button type="button" variant="ghost" size="sm" aria-pressed={selected === key}
+          onClick={() => select(selected === key ? null : key)}>
+          <span className="chart-key-swatch" aria-hidden="true" style={{ background: color }} />{name}
+        </Button>
+      </li>)}
     </ul>
   </>
 }

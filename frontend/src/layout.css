@@ -160,7 +160,6 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .chart-pair > section { flex: 1 1 300px; min-width: 0; }
 .charts-content .chart { height: 220px; }
 .section-heading + .chart { margin-top: 0; }
-.discord-history { margin-top: 22px; }
 .movers-plot { display: flex; flex-direction: column; gap: 12px; }
 .movers-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; font-size: .875rem; }
 .movers-row > a { flex: 1 0 96px; overflow-wrap: anywhere; }
@@ -187,8 +186,13 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .chart-tooltip-title { font-weight: 600; }
 .chart-tooltip-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted-foreground); }
 .chart-tooltip-row .number { color: var(--popover-foreground); white-space: nowrap; }
-.chart-key { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted-foreground); font-size: .75rem; margin-bottom: 12px; }
-.chart-key span { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.chart-key button { font-size: .75rem; font-weight: 400; }
+.chart-key button[aria-pressed=true] { background: var(--accent); color: var(--accent-foreground); }
+.chart-key-swatch { flex: 0 0 8px; height: 8px; border-radius: 2px; }
+@media (pointer: coarse) {
+  .chart-key button { min-height: 44px; }
+}
 .share-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
 .share-ring { position: relative; flex: 0 0 154px; }
 .share-ring > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 650; pointer-events: none; }
@@ -266,5 +270,4 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 
 @media (max-width: 959px) {
   .charts-content { gap: 32px; }
-  .discord-history-label { flex-direction: column; align-items: flex-start; }
 }
