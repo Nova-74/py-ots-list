@@ -250,6 +250,69 @@ def test_sort_and_history(client):
     assert stats["country"][0]["country"] == "PL" and stats["engine"][0]["engine"] == "Canary 3.0"
 
 
+def test_directory_sorts_visible_columns_before_pagination(client, monkeypatch):
+    monkeypatch.setattr(views, "PAGE_SIZE", 2)
+    user = account()
+    hit = add(user, "atlas.example")
+    second = add(user, "second.example")
+    missing = add(user, "missing.example", now() - timedelta(hours=2))
+    Server.objects.filter(pk=hit.pk).update(
+        name="zeta",
+        players=13,
+        client="15.2",
+        country="PL",
+        pvp="optional",
+        experience="10x",
+        successful_checks=3,
+        total_checks=4,
+    )
+    Server.objects.filter(pk=second.pk).update(
+        name="Alpha",
+        players=7,
+        client="15.10",
+        country="BR",
+        pvp="enforced",
+        experience="x2.5",
+        successful_checks=2,
+        total_checks=4,
+    )
+    Server.objects.filter(pk=missing.pk).update(
+        name="beta",
+        client="",
+        country="",
+        pvp="",
+        experience="",
+        successful_checks=0,
+        total_checks=1,
+    )
+
+    def ordered(sort, direction=None):
+        query = {"sort": sort}
+        if direction:
+            query["direction"] = direction
+        return [
+            item["id"]
+            for number in (1, 2)
+            for item in client.get("/api/servers", {**query, "page": number}).json()["items"]
+        ]
+
+    a, b, c = hit.pk, second.pk, missing.pk
+    assert ordered("name", "asc") == [b, c, a]
+    assert ordered("name", "desc") == [a, c, b]
+    assert ordered("unknown", "invalid") == [a, b, c]
+    assert ordered("players", "asc") == [b, a, c]
+    assert ordered("status") == [a, b, c]
+    assert ordered("status", "desc") == [c, a, b]
+    assert ordered("uptime") == [a, b, c]
+    assert ordered("uptime", "asc") == [c, b, a]
+    assert ordered("client") == [a, b, c]
+    assert ordered("client", "desc") == [b, a, c]
+    assert ordered("country") == [b, a, c]
+    assert ordered("pvp", "desc") == [a, b, c]
+    assert ordered("exp") == [a, b, c]
+    assert ordered("exp", "asc") == [b, a, c]
+
+
 def test_worker_loss_recovery_and_pruning(transactional_db, monkeypatch):
     user = account()
     instant = now()

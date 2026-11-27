@@ -1,14 +1,15 @@
 import { lazy, Suspense, useRef, useState } from "react"
-import { Moon, Sun } from "lucide-react"
+import { ChevronDown, Moon, Sun } from "lucide-react"
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Box, BrandImage, ExternalLink, Header, Link, Main, Nav, NavLink, Text } from "@/components/ui/layout"
+import { Box, BrandImage, ExternalLink, Header, Link, Main, Text } from "@/components/ui/layout"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { GooeyNav } from "@/components/ui/gooey-nav"
 import { DirectoryPage } from "./directory"
 import { AccountDialog, AccountPage, type DialogAction } from "./account"
 import { type Session, useResource, write } from "./api"
-import { translator } from "./i18n"
+import { translator, type Locale } from "./i18n"
 import { applyLocale, applyTheme, localeKey, preferredLocale, preferredTheme, themeKey } from "./preferences"
 import { Pending } from "./shared"
 
@@ -55,11 +56,10 @@ export function App() {
     applyTheme(selected)
   }
 
-  function changeLocale() {
-    const selected = locale === "en" ? "pl" : "en"
+  function changeLocale(selected: string) {
     localStorage.setItem(localeKey, selected)
-    setLocale(selected)
-    applyLocale(selected)
+    setLocale(selected as Locale)
+    applyLocale(selected as Locale)
   }
 
   function openDialog(action: DialogAction, addAfter: boolean) {
@@ -78,25 +78,31 @@ export function App() {
     else dismiss(next === "listings" ? "/account/listings" : undefined)
   }
 
-  const directory = <DirectoryPage {...ui} onAdd={() => openDialog("add", true)} />
+  const directory = <DirectoryPage {...ui} />
 
   return <>
     <ExternalLink className="skip" href="#content">{t("skip")}</ExternalLink>
     <Header className="site-header">
       <Box className="frame header-row">
         <Link className="brand" to="/"><BrandImage />OTS List</Link>
-        <Nav className="navigation" aria-label={t("directory")}>
-          <NavLink to="/" end>{t("directory")}</NavLink>
-          <NavLink to="/statistics">{t("stats")}</NavLink>
-          {active?.demo && <Badge variant="outline" className="demo-label">{t("demo")}</Badge>}
-        </Nav>
+        <GooeyNav label={t("directory")} items={[{ href: "/", label: t("directory") }, { href: "/statistics", label: t("stats") }]} />
         <Box className="preferences">
             <Button type="button" variant="ghost" size="icon-sm" onClick={changeTheme} aria-label={t(theme === "dark" ? "useLight" : "useDark")}>
               {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={changeLocale} aria-label={t("changeLanguage")}>
-              {locale === "en" ? "PL" : "EN"}
-            </Button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className="locale-trigger" aria-label={t("language")}>
+                  {locale.toUpperCase()}<ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" aria-label={t("language")}>
+                <DropdownMenuRadioGroup value={locale} onValueChange={changeLocale}>
+                  <DropdownMenuRadioItem value="en">English</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="pl">Polski</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
         </Box>
         <Box className="actions">
           {active?.email ? <>
@@ -119,7 +125,7 @@ export function App() {
           <Route path="account/add" element={directory} />
           <Route path="account/sign-in" element={directory} />
           <Route path="account/sign-up" element={directory} />
-          <Route path="account/:action" element={<AccountPage {...account} />} />
+          <Route path="account/:action" element={<AccountPage {...account} onNew={() => openDialog("add", false)} />} />
           <Route path="*" element={<Text className="message">{t("not_found")}</Text>} />
         </Routes>
       </Suspense>

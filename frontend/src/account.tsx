@@ -108,13 +108,16 @@ export function AccountDialog({ action, onClose, onClosed, ...props }: Context &
   </Dialog>
 }
 
-export function AccountPage(props: Context) {
+export function AccountPage(props: Context & { onNew: () => void }) {
   const { action } = useParams()
   const { t, locale } = props
   if (action === "listings") return <Section className="account">
     <Heading>{t("myServers")}</Heading>
     <SessionContent {...props}>{(session) => session.email
-      ? <MyListings session={session} t={t} locale={locale} />
+      ? <>
+        <Button type="button" variant="outline" onClick={props.onNew}>{t("newListing")}</Button>
+        <MyListings session={session} t={t} locale={locale} />
+      </>
       : <Button asChild><Link to="/account/sign-in?next=listings">{t("signIn")}</Link></Button>
     }</SessionContent>
   </Section>

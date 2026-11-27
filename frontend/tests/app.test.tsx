@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
@@ -17,7 +17,7 @@ const bare: Server = {
   country: "", pvp: "", players: null, maximum: 0, engine: "", client: "", website: "", description: "", experience: "",
 }
 const empty = { items: [], page: 1, pages: 1, summary: { servers: 0, online: 0, players: 0, checkedAt: null }, countries: [], clients: [] }
-const many = { ...empty, items: [server, bare], pages: 2, summary: { ...empty.summary, servers: 2, online: 1, players: 12 }, countries: ["PL"], clients: ["15.25"] }
+const many = { ...empty, items: [server, bare], pages: 2, summary: { ...empty.summary, servers: 2, online: 1, players: 12 }, countries: ["DE", "PL"], clients: ["10.98", "15.25", "7.40"] }
 const guest = { email: null, csrf: "initial", demo: false }
 const member = { email: "test@example.com", csrf: "changed", demo: false }
 let session: Session = guest
@@ -53,6 +53,22 @@ function click(name: string) {
   fireEvent.click((dialog ? within(dialog) : screen).getByRole("button", { name, exact: true }))
 }
 
+function openMenu(name: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name, exact: true }), { key: "Enter" })
+}
+
+function chooseLanguage(name: string, language: string) {
+  openMenu(name)
+  fireEvent.click(screen.getByRole("menuitemradio", { name: language, exact: true }))
+}
+
+async function selectFilter(name: string, value: string) {
+  const control = within(screen.getByRole("region", { name: "Search", exact: true })).getByRole("button", { name, exact: true })
+  fireEvent.keyDown(control, { key: "Enter" })
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: value, exact: true }))
+  await screen.findByText(server.name)
+}
+
 function fill(name: string, value: string) {
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 }
@@ -65,7 +81,7 @@ describe("directory and preferences", () => {
     expect(screen.getByRole("heading", { name: "Open Tibia servers" })).toBeVisible()
     click("Switch to light theme")
     expect(localStorage.getItem("ots-list.theme")).toBe("light")
-    click("Switch to Polish")
+    chooseLanguage("Language", "Polski")
     expect(document.documentElement.lang).toBe("pl")
     expect(localStorage.getItem("ots-list.locale")).toBe("pl")
     expect(screen.getByRole("heading", { name: "Serwery Open Tibia" })).toBeVisible()
@@ -74,7 +90,8 @@ describe("directory and preferences", () => {
   it("renders the paginated directory, changes search and filters, and clears them", async () => {
     routes["/api/servers"] = many
     routes["/api/servers?page=2"] = { ...many, page: 2 }
-    routes["/api/servers?q=Missing&country=PL&pvp=open&client=15.25&status=online&sort=uptime"] = empty
+    routes["/api/servers?country=PL&pvp=open&client=15.25&status=online&sort=uptime&direction=desc&q=Missing"] = empty
+    routes["/api/servers?sort=uptime&direction=desc&q=Missing"] = empty
     visit()
     await screen.findByRole("link", { name: server.name })
     expect(screen.getByText("[2001:4860::8888]:7171")).toBeVisible()
@@ -84,16 +101,20 @@ describe("directory and preferences", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
     click("Previous")
     await screen.findByText("Page 1 / 2")
-    click("Advanced search")
+    await selectFilter("Country", "Poland")
+    await selectFilter("PvP type", "Open PvP")
+    await selectFilter("Client version", "15.25")
+    await selectFilter("Status", "Online")
+    click("Uptime")
+    expect(screen.getByRole("columnheader", { name: "Uptime" })).toHaveAttribute("aria-sort", "descending")
     fill("Search servers", "  Missing  ")
-    fill("Country", "PL")
-    fill("PvP type", "open")
-    fill("Client version", "15.25")
-    fill("Status", "online")
-    fill("Sort by", "uptime")
     click("Search")
     await screen.findByText("Change the search or clear the filters.")
     click("Clear filters")
+    await screen.findByText("Change the search or clear the filters.")
+    expect(screen.getByRole("textbox", { name: "Search servers" })).toHaveValue("Missing")
+    fill("Search servers", "")
+    click("Search")
     await screen.findByText(server.name)
     fill("Search servers", "Atlas")
     const composer = screen.getByRole("textbox", { name: "Search servers" })
@@ -102,6 +123,63 @@ describe("directory and preferences", () => {
     fireEvent.keyDown(composer, { key: "Enter", isComposing: true })
     fireEvent.keyDown(composer, { key: "Enter" })
     await screen.findByText(server.name)
+  })
+
+  it("keeps last results visible during a search and accepts an unknown facet in a shared link", async () => {
+    routes["/api/servers"] = many
+    let finishSearch!: (response: unknown) => void
+    routes["/api/servers?country=XX"] = many
+    const fetch = fetcher.getMockImplementation()!
+    fetcher.mockImplementation((url: string, config) => url.endsWith("country=XX&q=Atlas")
+      ? new Promise((resolve) => { finishSearch = resolve })
+      : fetch(url, config))
+    visit("/?country=XX")
+    await screen.findByText(server.name)
+    const country = within(screen.getByRole("region", { name: "Search", exact: true })).getByRole("button", { name: "Country" })
+    expect(country).toHaveTextContent("Country")
+    fireEvent.keyDown(country, { key: "Enter" })
+    const all = screen.getByRole("menuitemradio", { name: "All", checked: true })
+    fireEvent.keyDown(all, { key: "Escape" })
+    fill("Search servers", "Atlas")
+    click("Search")
+    expect(screen.getByText("Searching servers…")).toBeVisible()
+    expect(screen.getByText(server.name)).toBeVisible()
+    await act(async () => finishSearch({ ok: true, json: async () => many }))
+    expect(screen.queryByText("Searching servers…")).not.toBeInTheDocument()
+  })
+
+  it("sorts the full directory from its headers and resets the page", async () => {
+    routes["/api/servers"] = many
+    routes["/api/servers?page=2&country=PL&sort=newest"] = { ...many, page: 2 }
+    routes["/api/servers?country=PL&sort=name&direction=desc"] = { ...many, items: [bare, server] }
+    let finishEarlier!: (response: unknown) => void
+    const fetch = fetcher.getMockImplementation()!
+    fetcher.mockImplementation((url: string, config) => url.endsWith("sort=name&direction=asc")
+      ? new Promise((resolve) => { finishEarlier = resolve })
+      : fetch(url, config))
+    visit("/?page=2&country=PL&sort=newest")
+    await screen.findByText(server.name)
+    const table = within(screen.getByRole("table", { name: "Directory" }))
+    const name = table.getByRole("columnheader", { name: "Server" })
+    const players = table.getByRole("columnheader", { name: "Players online" })
+    expect(players).not.toHaveAttribute("aria-sort")
+    click("Server")
+    expect(name).toHaveAttribute("aria-sort", "ascending")
+    expect(fetcher).toHaveBeenLastCalledWith("/api/servers?country=PL&sort=name&direction=asc", expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    click("Server")
+    expect(name).toHaveAttribute("aria-sort", "descending")
+    await screen.findByText("Page 1 / 2")
+    await waitFor(() => expect(table.getAllByRole("row")[1]).toHaveTextContent(bare.name))
+    await act(async () => finishEarlier({ ok: true, json: async () => many }))
+    expect(table.getAllByRole("row")[1]).toHaveTextContent(bare.name)
+    click("Players online")
+    expect(name).not.toHaveAttribute("aria-sort")
+    expect(players).toHaveAttribute("aria-sort", "descending")
+    click("Players online")
+    expect(players).toHaveAttribute("aria-sort", "ascending")
+    click("Players online")
+    expect(players).toHaveAttribute("aria-sort", "descending")
+    await act(async () => {})
   })
 
   it("reports a failed query and can retry", async () => {
@@ -120,7 +198,7 @@ describe("directory and preferences", () => {
     visit()
     await screen.findByText("Brak wpisów")
     click("Włącz ciemny motyw")
-    click("Przełącz na angielski")
+    chooseLanguage("Język", "English")
     expect(document.documentElement).toHaveClass("dark")
   })
 })
@@ -172,7 +250,7 @@ describe("server information", () => {
 
   it("handles an action route without its parameter", () => {
     render(<MemoryRouter><Routes><Route index element={<AccountPage t={translator("en")} locale="en"
-      resetSession={vi.fn()} />} /></Routes></MemoryRouter>)
+      resetSession={vi.fn()} onNew={vi.fn()} />} /></Routes></MemoryRouter>)
     expect(screen.getByText("Page not found.")).toBeVisible()
   })
 })
@@ -281,7 +359,8 @@ describe("search and modal edge cases", () => {
     session = { ...guest, demo: true }
     routes["POST /api/account/sign-in"] = { ...member, demo: true }
     visit()
-    await screen.findByText("Demo")
+    await screen.findByText("No listings yet")
+    expect(screen.queryByText("Demo")).not.toBeInTheDocument()
     click("Sign in")
     await screen.findByLabelText("Email")
     click("Sign up")
@@ -291,7 +370,10 @@ describe("search and modal edge cases", () => {
     fill("Password", "password")
     click("Sign in")
     await screen.findByRole("link", { name: "My listings" })
-    click("Add a server")
+    routes["/api/servers/mine"] = { items: [] }
+    fireEvent.click(screen.getByRole("link", { name: "My listings" }))
+    await screen.findByText("You have no active listings.")
+    click("New listing")
     expect(screen.getByRole("dialog", { name: "Add a server" })).toBeVisible()
     expect(screen.getByText("Server publishing is disabled in demo mode.")).toBeVisible()
     expect(screen.getByRole("button", { name: "Check and publish" })).toBeDisabled()

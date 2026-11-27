@@ -80,3 +80,11 @@
   .number, dd { font-variant-numeric: tabular-nums; }
   ::selection { @apply bg-primary text-primary-foreground; }
 }
+
+html { overflow-y: scroll; scrollbar-gutter: stable; }
+html::-webkit-scrollbar { width: 10px; }
+html::-webkit-scrollbar-track { background: var(--muted); }
+html::-webkit-scrollbar-thumb { background: var(--ring); border: 2px solid var(--muted); border-radius: 8px; }
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-color: var(--ring) var(--muted); }
+}

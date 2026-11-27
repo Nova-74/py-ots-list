@@ -1,77 +1,129 @@
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { ModelPicker, type PickerOption } from "@/components/ui/model-picker"
 import { PromptBox } from "@/components/ui/prompt-box"
+import { SearchingStatus } from "@/components/ui/ai-status"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Caption, Form, Heading, Inline, Link, Nav, Section } from "@/components/ui/layout"
-import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { ArrowLeft, ArrowRight, ChevronDown, Plus, SlidersHorizontal } from "lucide-react"
+import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Gamepad2, Globe2, Swords, X } from "lucide-react"
 import { type FormEvent } from "react"
 import { useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Directory, useResource } from "./api"
-import { pvpTypes, region } from "./i18n"
+import { pvpTypes, region, type Key } from "./i18n"
 import { address, Loaded, ServerStatus, Totals, type Ui } from "./shared"
 
-export function DirectoryPage({ t, locale, onAdd }: Ui & { onAdd: () => void }) {
+const columns = [
+  { name: "name", defaultDirection: "asc" },
+  { name: "players", defaultDirection: "desc" },
+  { name: "status", defaultDirection: "asc" },
+  { name: "uptime", defaultDirection: "desc" },
+  { name: "client", defaultDirection: "asc" },
+  { name: "country", defaultDirection: "asc" },
+  { name: "pvp", defaultDirection: "asc" },
+  { name: "exp", defaultDirection: "desc" },
+] as const
+
+export function DirectoryPage({ t, locale }: Ui) {
   const [params, setParams] = useSearchParams()
   const filter = params.toString()
   const directory = useResource<Directory>("/servers?" + filter)
   const facets = directory.latest
+  const results = { ...directory, data: directory.data ?? facets }
+  const updating = !directory.data && !directory.error
+  const query = params.get("q") ?? ""
+  const all = { id: "", label: t("all") }
+  const options = (ids: readonly Key[]) => ids.map((id) => ({ id, label: t(id) }))
+  const byLabel = new Intl.Collator(locale, { numeric: true }).compare
+  const filters = [
+    { name: "country", icon: Globe2, options: [all, ...(facets?.countries ?? []).map((id) => ({ id, label: region(locale, id)! })).sort((a, b) => byLabel(a.label, b.label))] },
+    { name: "pvp", icon: Swords, options: [all, ...options(pvpTypes)] },
+    { name: "client", icon: Gamepad2, options: [all, ...[...(facets?.clients ?? [])].sort(byLabel).map((id) => ({ id, label: id }))] },
+    { name: "status", icon: Activity, options: [all, ...options(["online", "offline", "stale"])] },
+  ] as const satisfies readonly { name: Key; icon: typeof Activity; options: PickerOption[] }[]
+  const hasFilters = filters.some(({ name }) => Boolean(params.get(name)))
+  const searching = Boolean(query || hasFilters) && updating
+  const sort = params.get("sort")
+  const sortedColumn = columns.find(({ name }) => name === sort)
+  const sortedName = sort === "newest" ? sort : sortedColumn?.name ?? "players"
+  const direction = params.get("direction")
+  const sortedDirection = direction === "asc" || direction === "desc"
+    ? direction
+    : sortedColumn?.defaultDirection ?? "desc"
 
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const next = new URLSearchParams()
-    for (const [key, value] of data) {
-      const term = String(value).trim()
-      if (term) next.set(key, term)
-    }
+  function changeSort({ name, defaultDirection }: typeof columns[number]) {
+    const next = new URLSearchParams(params)
+    const direction = name === sortedName
+      ? (sortedDirection === "asc" ? "desc" : "asc")
+      : defaultDirection
+    next.set("sort", name)
+    next.set("direction", direction)
+    next.delete("page")
     setParams(next)
   }
 
-  function toPage(page: number) {
+  function change(name: string, value: string) {
     const next = new URLSearchParams(params)
-    next.set("page", String(page))
+    if (value) next.set(name, value)
+    else next.delete(name)
+    if (name !== "page") next.delete("page")
+    setParams(next)
+  }
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const query = String(new FormData(event.currentTarget).get("q")).trim()
+    change("q", query)
+  }
+
+  function clearFilters() {
+    const next = new URLSearchParams(params)
+    for (const { name } of filters) next.delete(name)
+    next.delete("page")
     setParams(next)
   }
 
   return <>
-    <Section className="directory-heading">
-      <Heading>{t("title")}</Heading>
-      <Button type="button" variant="outline" onClick={onAdd}><Plus aria-hidden="true" />{t("add")}</Button>
-    </Section>
-    <Collapsible className="search">
-      <Form onSubmit={search} key={filter}>
-        <PromptBox query={params.get("q") ?? ""} placeholder={t("search")} submitLabel={t("apply")} actions={<>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="sm" type="button" className="advanced-trigger">
-              <SlidersHorizontal aria-hidden="true" />{t("advanced")}<ChevronDown aria-hidden="true" className="advanced-chevron" />
-            </Button>
-          </CollapsibleTrigger>
-          {filter && <Button type="button" variant="ghost" size="sm" onClick={() => setParams({})}>{t("reset")}</Button>}
-        </>} />
-        <CollapsibleContent forceMount className="advanced-filters">
-            <Label>{t("country")}<NativeSelect name="country" defaultValue={params.get("country") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
-              {(facets?.countries ?? []).map((country) => <NativeSelectOption value={country} key={country}>{region(locale, country)}</NativeSelectOption>)}</NativeSelect></Label>
-            <Label>{t("pvp")}<NativeSelect name="pvp" defaultValue={params.get("pvp") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
-              {pvpTypes.map((type) => <NativeSelectOption value={type} key={type}>{t(type)}</NativeSelectOption>)}</NativeSelect></Label>
-            <Label>{t("client")}<NativeSelect name="client" defaultValue={params.get("client") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
-              {(facets?.clients ?? []).map((client) => <NativeSelectOption key={client}>{client}</NativeSelectOption>)}</NativeSelect></Label>
-            <Label>{t("status")}<NativeSelect name="status" defaultValue={params.get("status") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
-              <NativeSelectOption value="online">{t("online")}</NativeSelectOption><NativeSelectOption value="offline">{t("offline")}</NativeSelectOption><NativeSelectOption value="stale">{t("stale")}</NativeSelectOption></NativeSelect></Label>
-            <Label>{t("sort")}
-              <NativeSelect name="sort" defaultValue={params.get("sort") ?? ""}><NativeSelectOption value="">{t("players")}</NativeSelectOption><NativeSelectOption value="uptime">{t("uptime")}</NativeSelectOption><NativeSelectOption value="newest">{t("newest")}</NativeSelectOption></NativeSelect></Label>
-        </CollapsibleContent>
+    <Heading className="directory-heading">{t("title")}</Heading>
+    <Section className="search-dock" aria-label={t("apply")}>
+      <Form className="search-form" onSubmit={search}>
+        <PromptBox
+          key={query}
+          query={query}
+          placeholder={t("search")}
+          submitLabel={t("apply")}
+          status={searching && <SearchingStatus label={t("searching")} />}
+          actions={<>
+            {filters.map(({ name, icon, options }) => <ModelPicker
+              key={name}
+              label={t(name)}
+              icon={icon}
+              options={options}
+              value={params.get(name) ?? ""}
+              onChange={(value) => change(name, value)}
+            />)}
+            {hasFilters && <Button type="button" variant="ghost" size="icon-sm" className="clear-filters"
+              aria-label={t("reset")} title={t("reset")} onClick={clearFilters}>
+              <X aria-hidden="true" />
+            </Button>}
+          </>}
+        />
       </Form>
-    </Collapsible>
-    <Loaded load={directory} t={t}>{(data) => <>
-      <Totals summary={data.summary} t={t} locale={locale} />
+    </Section>
+    <Section className="directory-results" aria-busy={updating}>
+      <Loaded load={results} t={t}>{(data) => <>
+        <Totals summary={data.summary} t={t} locale={locale} />
         <Table aria-label={t("directory")}>
           <TableHeader><TableRow>
-            <TableHead>{t("name")}</TableHead><TableHead>{t("players")}</TableHead><TableHead>{t("status")}</TableHead>
-            <TableHead>{t("uptime")}</TableHead><TableHead>{t("client")}</TableHead><TableHead>{t("country")}</TableHead>
-            <TableHead>{t("pvp")}</TableHead><TableHead>{t("exp")}</TableHead>
+            {columns.map((column) => {
+              const active = sortedName === column.name
+              const Icon = active ? (sortedDirection === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown
+              return <TableHead key={column.name} scope="col"
+                aria-sort={active ? (sortedDirection === "asc" ? "ascending" : "descending") : undefined}>
+                <Button variant="ghost" size="sm" className="sort-header" onClick={() => changeSort(column)}>
+                  {t(column.name)}<Icon aria-hidden="true" />
+                </Button>
+              </TableHead>
+            })}
           </TableRow></TableHeader>
           <TableBody>{data.items.map((server) => <TableRow key={server.id}>
             <TableCell><Link className="server-link" to={`/servers/${server.id}`}>{server.name}</Link><Caption>{address(server)}</Caption></TableCell>
@@ -89,10 +141,10 @@ export function DirectoryPage({ t, locale, onAdd }: Ui & { onAdd: () => void }) 
           </EmptyHeader>
         </Empty>}
         {data.pages > 1 && <Nav className="pagination" aria-label={t("page")}>
-          <Button variant="outline" disabled={data.page === 1} onClick={() => toPage(data.page - 1)}><ArrowLeft size={16} />{t("prev")}</Button>
+          <Button variant="outline" disabled={data.page === 1} onClick={() => change("page", String(data.page - 1))}><ArrowLeft size={16} />{t("prev")}</Button>
           <Inline>{t("page")} {data.page} / {data.pages}</Inline>
-          <Button variant="outline" disabled={data.page === data.pages} onClick={() => toPage(data.page + 1)}>{t("next")}<ArrowRight size={16} /></Button>
+          <Button variant="outline" disabled={data.page === data.pages} onClick={() => change("page", String(data.page + 1))}>{t("next")}<ArrowRight size={16} /></Button>
         </Nav>}
-    </>}</Loaded>
+    </>}</Loaded></Section>
   </>
 }

@@ -4,10 +4,11 @@ import { ArrowUp } from "lucide-react"
 import { Button } from "./button"
 import { Textarea } from "./textarea"
 
-export function PromptBox({ query, placeholder, submitLabel, actions }: {
-  query: string; placeholder: string; submitLabel: string; actions: ReactNode
+export function PromptBox({ query, placeholder, submitLabel, actions, status }: {
+  query: string; placeholder: string; submitLabel: string; actions: ReactNode; status: ReactNode
 }) {
   return <div data-slot="prompt-box" className="prompt-box">
+    {status}
     <Textarea
       name="q"
       aria-label={placeholder}
@@ -24,7 +25,7 @@ export function PromptBox({ query, placeholder, submitLabel, actions }: {
       }}
     />
     <div data-slot="prompt-box-actions" className="prompt-actions">
-      {actions}
+      <div className="filter-controls">{actions}</div>
       <Button type="submit" size="icon" className="rounded-full" aria-label={submitLabel}>
         <ArrowUp aria-hidden="true" />
       </Button>

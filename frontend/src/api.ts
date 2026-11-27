@@ -37,7 +37,7 @@ export function useResource<T>(path: string): Load<T> {
   useEffect(() => {
     const controller = new AbortController()
     request<T>(path, { signal: controller.signal }).then(
-      (data) => setResult({ path, data }),
+      (data) => { if (!controller.signal.aborted) setResult({ path, data }) },
       (error: Error) => { if (!controller.signal.aborted) setResult({ path, error: error.message }) },
     )
     return () => controller.abort()

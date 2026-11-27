@@ -15,8 +15,20 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.db.models import Count, ExpressionWrapper, F, FloatField, Max, Q, Sum
-from django.db.models.functions import TruncHour
+from django.db.models import (
+    Case,
+    Count,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    IntegerField,
+    Max,
+    Q,
+    Sum,
+    Value,
+    When,
+)
+from django.db.models.functions import Cast, Lower, NullIf, Replace, StrIndex, Substr, TruncHour
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -32,9 +44,15 @@ from .status import StatusError, normalize_host, probe
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 50
 SORT = {
-    "players": ("-active_players", "id"),
-    "uptime": ("-uptime_ratio", "id"),
-    "newest": ("-created_at", "id"),
+    "name": ("asc", ("sort_name",)),
+    "players": ("desc", ("active_players",)),
+    "status": ("asc", ("sort_status",)),
+    "uptime": ("desc", ("uptime_ratio",)),
+    "client": ("asc", ("client_major", "client_minor", "sort_client")),
+    "country": ("asc", ("sort_country",)),
+    "pvp": ("asc", ("sort_pvp",)),
+    "exp": ("desc", ("sort_exp",)),
+    "newest": ("desc", ("created_at",)),
 }
 RANGES = {"24h": 1, "7d": 7, "30d": 30}
 
@@ -226,10 +244,8 @@ def directory(request):
     current_time = now()
     base = public_servers()
     online = fresh(current_time)
-    rows = base.annotate(
-        active_players=Sum("players", filter=online, default=-1),
-        uptime_ratio=ExpressionWrapper(F("successful_checks") * 1.0 / F("total_checks"), FloatField()),
-    )
+    rows = base
+    cutoff = current_time - STALE_AFTER
     query = request.GET.get("q", "").strip()[:120]
     if query:
         rows = rows.filter(Q(name__icontains=query) | Q(host__icontains=query))
@@ -241,19 +257,42 @@ def directory(request):
     if status == "online":
         rows = rows.filter(online)
     if status == "offline":
-        rows = rows.filter(online=False, last_checked__gte=current_time - STALE_AFTER)
+        rows = rows.filter(online=False, last_checked__gte=cutoff)
     if status == "stale":
-        rows = rows.filter(last_checked__lt=current_time - STALE_AFTER)
-    order = SORT.get(request.GET.get("sort"), SORT["players"])
+        rows = rows.filter(last_checked__lt=cutoff)
     pages = max(1, (rows.count() + PAGE_SIZE - 1) // PAGE_SIZE)
     page_input = request.GET.get("page", "")
     page = min(pages, max(1, int(page_input))) if re.fullmatch(r"[0-9]{1,8}", page_input) else 1
     start = (page - 1) * PAGE_SIZE
+    default_direction, fields = SORT.get(request.GET.get("sort"), SORT["players"])
+    direction = request.GET.get("direction")
+    if direction not in ("asc", "desc"):
+        direction = default_direction
+    client_version = NullIf("client", Value(""))
+    client_separator = StrIndex("client", Value("."))
+    rows = rows.alias(
+        sort_name=Lower("name"),
+        active_players=Case(When(online, then=F("players"))),
+        sort_status=Case(
+            When(online, then=Value(0)), When(last_checked__lt=cutoff, then=Value(2)), default=Value(1)
+        ),
+        uptime_ratio=ExpressionWrapper(F("successful_checks") * 1.0 / F("total_checks"), FloatField()),
+        client_major=Cast(client_version, IntegerField()),
+        client_minor=Case(
+            When(client__contains=".", then=Cast(Substr("client", client_separator + 1), IntegerField())),
+            default=Value(0),
+        ),
+        sort_client=client_version,
+        sort_country=NullIf("country", Value("")),
+        sort_pvp=NullIf("pvp", Value("")),
+        sort_exp=Cast(NullIf(Replace(Lower("experience"), Value("x"), Value("")), Value("")), FloatField()),
+    )
+    order = [getattr(F(field), direction)(nulls_last=True) for field in fields]
     summary = totals_for(base, online)
     return JsonResponse(
         {
             "items": [
-                serialize(row, current_time) for row in rows.order_by(*order)[start : start + PAGE_SIZE]
+                serialize(row, current_time) for row in rows.order_by(*order, "id")[start : start + PAGE_SIZE]
             ],
             "page": page,
             "pages": pages,

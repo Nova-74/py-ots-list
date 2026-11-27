@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react"
-import { Link, NavLink } from "react-router-dom"
+import { Link } from "react-router-dom"
 
 // Semantic layout and typography for composing shadcn/ui components.
 export function Header(props: ComponentProps<"header">) { return <header {...props} /> }
@@ -19,4 +19,4 @@ export function FactLabel(props: ComponentProps<"dt">) { return <dt {...props} /
 export function FactValue(props: ComponentProps<"dd">) { return <dd {...props} /> }
 export function ExternalLink(props: ComponentProps<"a">) { return <a {...props} /> }
 
-export { Link, NavLink }
+export { Link }
