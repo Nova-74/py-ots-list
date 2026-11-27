@@ -15,6 +15,7 @@ import { Pending } from "./shared"
 
 const DetailPage = lazy(() => import("./detail"))
 const StatsPage = lazy(() => import("./statistics"))
+const ChartsPage = lazy(() => import("./charts"))
 
 const directActions = new Map<string, DialogAction>([
   ["/account/add", "add"], ["/account/sign-in", "sign-in"], ["/account/sign-up", "sign-up"],
@@ -85,7 +86,11 @@ export function App() {
     <Header className="site-header">
       <Box className="frame header-row">
         <Link className="brand" to="/"><BrandImage />OTS List</Link>
-        <GooeyNav label={t("directory")} items={[{ href: "/", label: t("directory") }, { href: "/statistics", label: t("stats") }]} />
+        <GooeyNav label={t("mainNavigation")} items={[
+          { href: "/", label: t("directory") },
+          { href: "/statistics", label: t("stats") },
+          { href: "/charts", label: t("charts") },
+        ]} />
         <Box className="preferences">
             <Button type="button" variant="ghost" size="icon-sm" onClick={changeTheme} aria-label={t(theme === "dark" ? "useLight" : "useDark")}>
               {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
@@ -122,6 +127,7 @@ export function App() {
           <Route index element={directory} />
           <Route path="servers/:id" element={<DetailPage {...ui} />} />
           <Route path="statistics" element={<StatsPage {...ui} />} />
+          <Route path="charts" element={<ChartsPage {...ui} />} />
           <Route path="account/add" element={directory} />
           <Route path="account/sign-in" element={directory} />
           <Route path="account/sign-up" element={directory} />

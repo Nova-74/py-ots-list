@@ -20,8 +20,10 @@ urlpatterns = [
     path("api/servers/<int:server_id>/history", views.history),
     path("api/servers/<int:server_id>/manage", views.manage),
     path("api/statistics", views.statistics),
+    path("api/charts", views.charts),
     path("", views.shell),
     path("statistics", views.shell),
+    path("charts", views.shell),
     path("servers/<int:server_id>", views.shell),
     path("account/<slug:action>", views.shell),
 ]

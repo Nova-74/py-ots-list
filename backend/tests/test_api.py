@@ -337,6 +337,51 @@ def test_country_sort_uses_localized_names_across_pages(client, monkeypatch):
     assert codes("unsupported") == codes("en")
 
 
+def test_charts_use_the_latest_public_check_in_each_interval(client, monkeypatch):
+    owner = account()
+    instant = now().replace(minute=17, second=0, microsecond=0)
+    hour = instant.replace(minute=0)
+    monkeypatch.setattr(views, "now", lambda: instant)
+    rows = {
+        name: add(owner, f"{name}.example", hour - timedelta(days=8))
+        for name in (
+            "first",
+            "second",
+            "hidden",
+            "blocked",
+        )
+    }
+    Server.objects.filter(pk=rows["hidden"].pk).update(hidden=True)
+    Server.objects.filter(pk=rows["blocked"].pk).update(blocked=True)
+    for name, minute, players in [
+        ("first", 1, 900),
+        ("first", 4, 25),
+        ("second", 3, 0),
+        ("first", 6, None),
+        ("hidden", 4, 500),
+        ("blocked", 4, 800),
+        ("second", 18, 900),
+    ]:
+        Sample.objects.create(server=rows[name], at=hour + timedelta(minutes=minute), players=players)
+
+    url = "/api/charts"
+    assert client.get(url, {"range": "year"}).json() == {"error": "invalid_range"}
+    daily = client.get(url).json()["points"]
+    assert len(daily) == 289
+    assert [(point["players"], point["online"]) for point in daily[-4:]] == [
+        (25, 2),
+        (0, 0),
+        (None, None),
+        (None, None),
+    ]
+    weekly = client.get(url, {"range": "7d"}).json()["points"]
+    assert len(weekly) == 169
+    assert weekly[-1] == {"at": int(hour.timestamp() * 1000), "players": 0, "online": 1}
+    monthly = client.get(url, {"range": "30d"}).json()["points"]
+    assert len(monthly) == 721
+    assert monthly[-193]["online"] == 2
+
+
 def test_worker_loss_recovery_and_pruning(transactional_db, monkeypatch):
     user = account()
     instant = now()

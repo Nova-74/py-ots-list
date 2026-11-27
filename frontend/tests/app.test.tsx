@@ -269,6 +269,47 @@ describe("server information", () => {
     else expect(screen.getAllByText("No servers found")).toHaveLength(2)
   })
 
+  it("opens Charts from the main navigation and updates both trends for the selected range", async () => {
+    const at = Date.UTC(2026, 10, 27, 10)
+    const points = [
+      { at, players: 26, online: 4 },
+      { at: at + 300000, players: null, online: null },
+      { at: at + 600000, players: 42, online: 5 },
+    ]
+    routes["/api/charts?range=24h"] = { points }
+    routes["/api/charts?range=7d"] = { points: [{ at, players: null, online: null }] }
+    routes["/api/charts?range=30d"] = { points: [{ at, players: 0, online: 0 }] }
+    routes["/api/statistics"] = {
+      summary: many.summary,
+      country: [{ country: "PL", servers: 3, players: 42 }],
+      engine: [{ engine: "Canary", servers: 3, players: 42 }],
+    }
+    visit()
+    const charts = screen.getByRole("link", { name: "Charts", exact: true })
+    fireEvent.click(charts)
+    await screen.findByRole("heading", { name: "Charts" })
+    expect(charts).toHaveAttribute("aria-current", "page")
+    expect(await screen.findByRole("region", { name: "Responding servers" })).toBeVisible()
+    expect(screen.getByRole("region", { name: "Players online" })).toBeVisible()
+    expect(screen.getByText("Five-minute intervals")).toBeVisible()
+    expect(within(await screen.findByRole("list", { name: "Top countries by listings" })).getByText("Poland")).toBeVisible()
+    expect(within(screen.getByRole("list", { name: "Top engines by listings" })).getByText("Canary")).toBeVisible()
+    click("7d")
+    expect(await screen.findByText("No checks in this period.")).toBeVisible()
+    expect(screen.getByText("Hourly intervals")).toBeVisible()
+    expect(screen.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true")
+    click("30d")
+    expect(await screen.findByRole("region", { name: "Responding servers" })).toBeVisible()
+  })
+
+  it("shows empty live charts before the first check", async () => {
+    routes["/api/charts?range=24h"] = { points: [] }
+    routes["/api/statistics"] = { summary: empty.summary, country: [], engine: [] }
+    visit("/charts")
+    expect(await screen.findByText("No checks in this period.")).toBeVisible()
+    expect(screen.getAllByText("No servers found")).toHaveLength(2)
+  })
+
   it("covers unknown routes and actions", () => {
     const page = visit("/missing")
     expect(screen.getByText("Page not found.")).toBeVisible()

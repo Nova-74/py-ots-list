@@ -3,28 +3,26 @@ import { useState } from "react"
 import { ArrowLeft, ExternalLink as ExternalIcon } from "lucide-react"
 import { useParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { PlayerLineChart } from "@/components/ui/chart"
+import { TimeSeriesChart } from "@/components/ui/chart"
 import { ButtonGroup } from "@/components/ui/button-group"
-import { type History, type Server, useResource } from "./api"
+import { historyRanges, type History, type HistoryRange, type Server, useResource } from "./api"
 import { region } from "./i18n"
 import { address, Loaded, ServerStatus, type Ui } from "./shared"
 
-const ranges = ["24h", "7d", "30d"]
-
 function PlayerChart({ id, t, locale }: Ui & { id: number }) {
-  const [range, setRange] = useState("24h")
+  const [range, setRange] = useState<HistoryRange>("24h")
   const load = useResource<History>(`/servers/${id}/history?range=${range}`)
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
   const label = (point: unknown) => date.format(Number(point))
   return <Section className="detail-panel">
     <Box className="panel-heading"><Box><Subheading>{t("history")}</Subheading><Text>{t(range === "24h" ? "samples" : "hourly")}</Text></Box>
-      <ButtonGroup aria-label={t("history")}>{ranges.map((value) => <Button key={value} type="button" size="sm" variant="outline"
+      <ButtonGroup aria-label={t("history")}>{historyRanges.map((value) => <Button key={value} type="button" size="sm" variant="outline"
         aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}</ButtonGroup></Box>
     <Loaded load={load} t={t}>{({ points }) => {
       const successful = points.filter((point) => point.players !== null)
       if (!successful.length) return <Text className="message">{t("noHistory")}</Text>
       return <>
-        <PlayerLineChart points={points} label={label} seriesName={t("players")} showDots={successful.length <= 12} />
+        <TimeSeriesChart points={points.map(({ at, players }) => ({ at, value: players }))} label={label} seriesName={t("players")} showDots={successful.length <= 12} />
         <Text className="chart-summary">{t("sampleCount")}: {successful.length} · {t("peak")}: {Math.max(...successful.map((point) => point.players!))} · {t("lastSample")}: {label(successful[successful.length - 1].at)}</Text>
       </>
     }}</Loaded>

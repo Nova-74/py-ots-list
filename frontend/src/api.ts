@@ -13,6 +13,9 @@ export type Summary = { servers: number; online: number; players: number; checke
 export type Directory = { items: Server[]; page: number; pages: number; summary: Summary; countries: string[]; clients: string[] }
 export type Stat = { servers: number; players: number }
 export type Statistics = { summary: Summary; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
+export const historyRanges = ["24h", "7d", "30d"] as const
+export type HistoryRange = (typeof historyRanges)[number]
+export type ChartHistory = { points: { at: number; players: number | null; online: number | null }[] }
 export type History = { points: { at: number; players: number | null }[]; interval: number }
 
 export async function request<T>(path: string, options?: RequestInit) {

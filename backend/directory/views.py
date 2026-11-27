@@ -367,6 +367,47 @@ def history(request, server_id):
 
 
 @api("GET")
+def charts(request):
+    period = request.GET.get("range", "24h")
+    if period not in RANGES:
+        raise ApiError("invalid_range")
+    current_time = now()
+    start = current_time - timedelta(days=RANGES[period])
+    interval = 300 if period == "24h" else 3600
+
+    # Pick one check per server and interval before summing to avoid counting repeat polls.
+    bounds = [connection.ops.adapt_datetimefield_value(stamp) for stamp in (start, current_time)]
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH latest_checks AS (
+                SELECT unixepoch(sample.at) / %s * %s AS bucket,
+                       sample.server_id, MAX(sample.at) AS checked_at
+                FROM directory_sample AS sample
+                JOIN directory_server AS server ON server.id = sample.server_id
+                WHERE sample.at BETWEEN %s AND %s AND NOT server.hidden AND NOT server.blocked
+                GROUP BY bucket, sample.server_id
+            )
+            SELECT bucket, COALESCE(SUM(sample.players), 0), COUNT(sample.players)
+            FROM latest_checks AS latest
+            JOIN directory_sample AS sample
+                ON sample.server_id = latest.server_id AND sample.at = latest.checked_at
+            GROUP BY bucket
+            """,
+            [interval, interval, *bounds],
+        )
+        totals = {bucket: (players, online) for bucket, players, online in cursor.fetchall()}
+
+    first = int(start.timestamp()) // interval * interval
+    last = int(current_time.timestamp()) // interval * interval
+    points = []
+    for stamp in range(first, last + 1, interval):
+        players, online = totals.get(stamp, (None, None))
+        points.append({"at": stamp * 1000, "players": players, "online": online})
+    return JsonResponse({"points": points})
+
+
+@api("GET")
 def statistics(request):
     base = public_servers()
     online = fresh(now())
