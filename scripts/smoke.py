@@ -64,7 +64,7 @@ def main():
         assert len(demo) == 12 and all(entry["name"] != "Docker Fixture" for entry in demo)
         assert all(entry["website"] == f"http://localhost:{PORT}" for entry in demo)
         assert all(
-            entry["discord"]["members"] > 0 and entry["discord"]["url"] == "https://discord.com/"
+            entry["discord"]["members"] > 0 and entry["discord"]["url"] == entry["website"]
             for entry in demo
         )
         discord = json.loads(get("/api/statistics"))["discord"]

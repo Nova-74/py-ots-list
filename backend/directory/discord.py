@@ -38,7 +38,7 @@ def guild_invite(code):
 
 def invite_url(invite):
     if invite.code.startswith("demo-") and settings.DEMO:
-        return "https://discord.com/"
+        return settings.PUBLIC_URL
     return f"https://discord.gg/{invite.code}"
 
 

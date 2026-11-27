@@ -1,8 +1,9 @@
 import { Box, Caption, ExternalLink, FactLabel, FactList, FactValue, PageHeader, PageSection, Text } from "@/components/ui/layout"
 import { useState } from "react"
-import { ExternalLink as ExternalIcon } from "lucide-react"
+import { Globe } from "lucide-react"
 import { Navigate, useLocation, useParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
+import { DiscordIcon } from "@/components/ui/discord-icon"
 import { TimeSeriesChart } from "@/components/ui/chart"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { historyRanges, type History, type HistoryRange, type Server, useResource } from "./api"
@@ -65,13 +66,13 @@ function ServerLinks({ server, t }: { server: Server; t: Ui["t"] }) {
   if (!discord && !server.website) return null
   return <Box className="server-actions">
     {discord && <Button asChild variant="outline" size="sm">
-      <ExternalLink href={discord} target="_blank" rel="noopener noreferrer">
-        {t("discord")} <ExternalIcon aria-hidden="true" />
+      <ExternalLink href={discord} target="_blank" rel="nofollow noopener noreferrer">
+        <DiscordIcon />{t("discord")}
       </ExternalLink>
     </Button>}
     {server.website && <Button asChild variant="outline" size="sm">
-      <ExternalLink href={server.website} target="_blank" rel="noopener noreferrer">
-        {t("website")} <ExternalIcon aria-hidden="true" />
+      <ExternalLink href={server.website} target="_blank" rel="nofollow noopener noreferrer">
+        <Globe aria-hidden="true" />{t("website")}
       </ExternalLink>
     </Button>}
   </Box>

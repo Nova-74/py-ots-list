@@ -40,7 +40,7 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         demo_items = client.get("/api/servers").json()["items"]
         assert len(demo_items) == len(WORLDS)
         assert all(item["website"] == "https://ots.example" for item in demo_items)
-        assert all(item["discord"]["url"] == "https://discord.com/" for item in demo_items)
+        assert all(item["discord"]["url"] == "https://ots.example" for item in demo_items)
         listing = client.get("/api/servers", {"country": "PL"}).json()
         assert {row["name"] for row in listing["items"]} == {"Valewatch", "Ironvale", "Silver Fen"}
         row = Server.objects.get(host="valewatch.example")

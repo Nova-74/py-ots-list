@@ -1,6 +1,7 @@
 import { ModelPicker, type PickerOption } from "@/components/ui/model-picker"
 import { PromptBox } from "@/components/ui/prompt-box"
 import { SearchingStatus } from "@/components/ui/ai-status"
+import { DiscordIcon } from "@/components/ui/discord-icon"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Caption, ExternalLink, Form, Inline, Link, Nav, PageHeader, Section } from "@/components/ui/layout"
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Gamepad2, Globe2, Swords, X } from "lucide-react"
@@ -143,8 +144,8 @@ export function DirectoryPage({ t, locale }: Ui) {
             <TableCell className="number" title={server.discord?.checkedAt
               ? `${t("checkedAt")} ${new Date(server.discord.checkedAt).toLocaleString(locale)}` : undefined}>
               {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}
-              {server.discord?.url && <Caption><ExternalLink href={server.discord.url} target="_blank" rel="noopener noreferrer" className="server-link">
-                {t("joinDiscord")}
+              {server.discord?.url && <Caption><ExternalLink href={server.discord.url} target="_blank" rel="nofollow noopener noreferrer" className="server-link server-discord-link">
+                <DiscordIcon />{t("joinDiscord")}
               </ExternalLink></Caption>}
             </TableCell>
             <TableCell className="number">{server.uptime.toLocaleString(locale)}%</TableCell><TableCell>{server.client || "—"}</TableCell>

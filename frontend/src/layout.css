@@ -138,6 +138,8 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .player-change[data-direction="-1"] { color: var(--chart-red); }
 .server-link { font-weight: 600; overflow-wrap: anywhere; }
 .server-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.server-discord-link { display: inline-flex; align-items: center; gap: 4px; }
+.server-discord-link svg { width: 12px; height: 12px; flex-shrink: 0; }
 .server-status { white-space: nowrap; }
 .server-status > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .message { display: flex; align-items: center; flex-direction: column; gap: 8px; padding: 20px 10px; text-align: center; color: var(--muted-foreground); }
