@@ -249,7 +249,7 @@ describe("server information", () => {
   })
 
   it("shows unavailable optional information", async () => {
-    routes["/api/servers/43"] = bare
+    routes["/api/servers/43"] = { ...bare, discord: { status: "verified", url: null, members: null, online: null, checkedAt: null } }
     routes["/api/servers/43/history"] = { interval: 300, points: Array.from({ length: 16 }, (_item, i) => ({ at: 1796522300000 + i * 300000, players: i + 1 })) }
     visit("/servers/43")
     await screen.findByText("— / ∞")
@@ -260,6 +260,7 @@ describe("server information", () => {
   it.each([true, false])("displays statistics with groups populated=%s", async (populated) => {
     routes["/api/statistics"] = {
       summary: many.summary,
+      discord: { listings: 2, communities: 1, memberships: populated ? 150 : null },
       country: populated ? [{ country: "PL", servers: 3, players: 42 }] : [],
       engine: populated ? [{ engine: "Canary", servers: 3, players: 42 }] : [],
     }
@@ -269,23 +270,42 @@ describe("server information", () => {
     else expect(screen.getAllByText("No servers found")).toHaveLength(2)
   })
 
-  it("opens Charts from the main navigation and updates both trends for the selected range", async () => {
+  it("updates Charts rankings, views and Discord history", async () => {
     const at = Date.UTC(2026, 10, 27, 10)
     const points = [
-      { at, players: 26, online: 4 },
-      { at: at + 300000, players: null, online: null },
-      { at: at + 600000, players: 42, online: 5 },
+      { at, players: 26, online: 4, checked: 5 },
+      { at: at + 300000, players: null, online: null, checked: null },
+      { at: at + 600000, players: 42, online: 5, checked: 5 },
     ]
-    const gains = [{ server_id: 42, name: "Atlas Fixture", change: 26 }]
-    const losses = [{ server_id: 43, name: "Bare Fixture", change: -5 }]
-    const noMovers = { gains: [], losses: [] }
-    routes["/api/charts?range=24h"] = { points, gains, losses }
-    routes["/api/charts?range=7d"] = { points: [{ at, players: null, online: null }], ...noMovers }
-    routes["/api/charts?range=30d"] = { points: [{ at, players: 0, online: 0 }], ...noMovers }
+    const emptyShare = { series: [], points: [] }
+    const emptyCharts = { points: [], gains: [], losses: [], surges: [], comparable: 0,
+      clientHistory: emptyShare, pvpHistory: emptyShare }
+    const communities = [{ id: "11", name: "Atlas Community", members: 150 }, { id: "22", name: "Other Community", members: 80 }]
+    routes["/api/charts?range=7d"] = {
+      ...emptyCharts, points, comparable: 1, losses: [{ server_id: 43, name: "Bare Fixture", change: -5 }],
+      surges: [{ server_id: 42, name: "Atlas Fixture", change: 26, before: 12, after: 38, at }],
+      clientHistory: {
+        series: ["value:15.25", "other", "unreported", "untracked"],
+        points: [{ at, players: { "value:15.25": 28 } }, { at: at + 3600000, players: {} }],
+      },
+      pvpHistory: { series: ["value:open", "value:legacy"], points: [{ at, players: { "value:open": 4 } }] },
+    }
+    routes["/api/charts?range=24h"] = { ...emptyCharts, points, comparable: 1, clientHistory: { series: ["value:15.25"], points: [{ at, players: { "value:15.25": 1 } }] } }
+    routes["/api/charts?range=30d"] = emptyCharts
+    routes["/api/charts/reliability?range=7d"] = { items: [{ server_id: 42, name: "Atlas Fixture", attempts: 20, failures: 4 }] }
+    routes["/api/charts/reliability?range=24h"] = routes["/api/charts/reliability?range=30d"] = { items: [] }
+    routes["/api/charts/checks/42?range=7d"] = { points: [
+      { at, success: true }, { at: at + 300000, success: false }, { at: at + 600000, success: null },
+    ] }
+    routes["/api/charts/discord?range=7d&guild="] = { communities, guild: "11", points: [{ at, members: 150, online: 20 }] }
+    routes["/api/charts/discord?range=7d&guild=22"] = { communities, guild: "22", points: [{ at, members: null, online: null }] }
+    routes["/api/charts/discord?range=24h&guild=22"] = { communities: [], guild: null, points: [] }
+    routes["/api/charts/discord?range=30d&guild=22"] = { communities: [], guild: null, points: [] }
     routes["/api/charts/popularity"] = {
       total: 50,
       client: [{ name: "15.25", players: 25 }, { name: "", players: 15 }, { name: null, players: 10 }],
       pvp: [{ name: "open", players: 20 }, { name: "", players: 30 }],
+      worlds: [{ id: 42, name: "Atlas Fixture", players: 30 }], otherPlayers: 20,
     }
     visit()
     const charts = screen.getByRole("link", { name: "Charts", exact: true })
@@ -293,36 +313,71 @@ describe("server information", () => {
     await screen.findByRole("heading", { name: "Charts" })
     expect(charts).toHaveAttribute("aria-current", "page")
     expect(await screen.findByRole("region", { name: "Responding servers" })).toBeVisible()
-    expect(screen.getByRole("region", { name: "Players online" })).toBeVisible()
-    expect(screen.getByText("Five-minute intervals")).toBeVisible()
-    const increases = within(screen.getByRole("list", { name: "Biggest gains" }))
-    expect(increases.getByRole("link", { name: "Atlas Fixture" })).toHaveAttribute("href", "/servers/42")
-    expect(increases.getByText("+26")).toBeVisible()
-    expect(within(screen.getByRole("list", { name: "Biggest losses" })).getByText("-5")).toBeVisible()
+    expect(screen.getByRole("table", { name: "Player activity by weekday and hour" })).toBeVisible()
+    const rail = within(screen.getByRole("navigation", { name: "On this page" }))
+    fireEvent.click(rail.getByRole("link", { name: "Reliability" }))
+    expect(rail.getByRole("link", { name: "Reliability" })).toHaveAttribute("aria-current", "location")
+    const movers = within(screen.getByRole("list", { name: "Net movers" }))
+    expect(movers.getByRole("link", { name: "Bare Fixture" })).toHaveAttribute("href", "/servers/43")
+    expect(movers.getByText("-5")).toBeVisible()
+    expect(screen.getByText("+26")).toBeVisible()
+    expect(screen.getByText("Untracked")).toBeVisible()
+
+    const reliability = await screen.findByRole("button", { name: /Atlas Fixture.*20%/ })
+    fireEvent.click(reliability)
+    expect(await screen.findByRole("img", { name: "Reliability" })).toBeVisible()
+    fireEvent.click(reliability)
+    expect(reliability).toHaveAttribute("aria-expanded", "false")
+
     const versions = within(await screen.findByRole("list", { name: "Client version share" }))
     expect(versions.getByText("15.25")).toBeVisible()
     expect(versions.getByText("50%")).toBeVisible()
     expect(versions.getByText("Not reported")).toBeVisible()
     expect(versions.getByText("Other versions")).toBeVisible()
     expect(within(screen.getByRole("list", { name: "PvP type share" })).getByText("Open PvP")).toBeVisible()
-    expect(screen.queryByRole("heading", { name: "Top countries by listings" })).not.toBeInTheDocument()
-    click("7d")
-    expect(await screen.findByText("No checks in this period.")).toBeVisible()
-    expect(screen.getByText("No comparable gains in this range.")).toBeVisible()
-    expect(screen.getByText("No comparable losses in this range.")).toBeVisible()
-    expect(screen.getByText(/first and last 24 hours/)).toBeVisible()
-    expect(screen.getByText("Hourly intervals")).toBeVisible()
-    expect(screen.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true")
+    const guild = await screen.findByRole("combobox", {name: "Discord membership history"})
+    expect(guild).toHaveValue("11")
+    expect(screen.getByRole("heading", { name: "Online on Discord" })).toBeVisible()
+    fireEvent.change(guild, { target: { value: "22" } })
+    expect(await screen.findByText("No verified Discord counts available.")).toBeVisible()
+    click("24h")
+    expect(await screen.findByText("Comparable player counts stayed level.")).toBeVisible()
+    expect(screen.getByText("Five-minute intervals")).toBeVisible()
     click("30d")
-    expect(await screen.findByRole("region", { name: "Responding servers" })).toBeVisible()
+    expect((await screen.findAllByText("No checks in this period.")).length).toBeGreaterThan(0)
+    expect(screen.getByText("Too few successful checks to compare both ends of this range.")).toBeVisible()
   })
 
   it("shows empty live charts before the first check", async () => {
-    routes["/api/charts?range=24h"] = { points: [], gains: [], losses: [] }
+    routes["/api/charts?range=7d"] = { points: [], gains: [], losses: [], comparable: 0, surges: [],
+      clientHistory: { series: [], points: [] }, pvpHistory: { series: [], points: [] } }
     routes["/api/charts/popularity"] = { total: 0, client: [], pvp: [] }
+    routes["/api/charts/reliability?range=7d"] = { items: [] }
+    routes["/api/charts/discord?range=7d&guild="] = { communities: [], guild: null, points: [] }
     visit("/charts")
-    expect(await screen.findByText("No checks in this period.")).toBeVisible()
+    expect((await screen.findAllByText("No checks in this period.")).length).toBeGreaterThan(0)
     expect(await screen.findByText("No players reported online.")).toBeVisible()
+  })
+
+  it("lists the whole population when five or fewer worlds account for all players", async () => {
+    routes["/api/charts/popularity"] = { total: 10, client: [{ name: "15.25", players: 10 }],
+      pvp: [{ name: "open", players: 10 }], worlds: [{ id: 42, name: "Atlas", players: 10 }], otherPlayers: 0 }
+    visit("/charts")
+    const worlds = within(await screen.findByRole("list", { name: "Where players are concentrated" }))
+    expect(worlds.queryByText("Other worlds")).not.toBeInTheDocument()
+    expect(worlds.getByText("100%")).toBeVisible()
+  })
+
+  it("shows a verified invite and approximate counts in the directory and detail", async () => {
+    const discord = { status: "verified", url: "https://discord.gg/abc", members: 123, online: 12, checkedAt: "2026-11-27T14:00:00Z" }
+    routes["/api/servers"] = { ...many, items: [{ ...server, discord }, bare] }
+    routes["/api/servers/42"] = { ...server, discord }
+    routes["/api/servers/42/history"] = { points: [] }
+    visit()
+    expect(await screen.findByText(/123/)).toBeVisible()
+    expect(screen.getByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)
+    fireEvent.click(screen.getByRole("link", { name: server.name }))
+    expect(await screen.findByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)
   })
 
   it("covers unknown routes and actions", () => {
@@ -420,17 +475,23 @@ describe("accounts and submissions", () => {
 
   it("edits, confirms, and withdraws a listing", async () => {
     session = member
-    routes["/api/servers/mine"] = { items: [server] }
+    routes["/api/servers/mine"] = { items: [{ ...server, discord: { status: "expired", url: "https://discord.gg/expired" } }] }
     routes["PATCH /api/servers/42/manage"] = fail("invalid_input")
     routes["DELETE /api/servers/42/manage"] = { ok: true }
     visit("/account/listings")
     await screen.findByText(server.name)
     expect(screen.getByLabelText("Description")).toHaveValue(server.description)
+    expect(screen.getByText("Discord invite expired")).toBeVisible()
+    fill("Discord invite (optional)", "https://discord.gg/new")
     click("Save changes")
     await screen.findByRole("alert")
-    routes["PATCH /api/servers/42/manage"] = server
+    routes["PATCH /api/servers/42/manage"] = { ...server, discord: { status: "pending", url: "https://discord.gg/new" } }
     click("Save changes")
     await screen.findByText("Changes saved.")
+    expect(screen.getByText("Discord invite awaiting verification")).toBeVisible()
+    routes["PATCH /api/servers/42/manage"] = { ...server, discord: { status: "verified", url: "https://discord.gg/new" } }
+    click("Save changes")
+    await screen.findByText("Discord invite verified")
     click("Withdraw listing")
     expect(screen.getByText("Withdraw this listing from the public directory?")).toBeVisible()
     routes["/api/servers/mine"] = { items: [] }

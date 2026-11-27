@@ -46,9 +46,16 @@ export default function DetailPage({ t, locale }: Ui) {
           <Box><FactLabel>{t("engine")}</FactLabel><FactValue>{server.engine || "—"}</FactValue></Box>
           <Box><FactLabel>{t("country")}</FactLabel><FactValue>{server.country ? region(locale, server.country) : "—"}</FactValue></Box>
           <Box><FactLabel>{t("pvp")}</FactLabel><FactValue>{server.pvp ? t(server.pvp) : "—"}</FactValue></Box>
+          {server.discord && <>
+            <Box><FactLabel>{t("discordMembers")}</FactLabel><FactValue>{server.discord.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}</FactValue></Box>
+            <Box><FactLabel>{t("discordOnline")}</FactLabel><FactValue>{server.discord.online == null ? "—" : `≈${server.discord.online.toLocaleString(locale)}`}</FactValue></Box>
+          </>}
           <Box><FactLabel>{t("checked")}</FactLabel><FactValue>{new Date(server.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</FactValue></Box>
         </FactList>
         {server.description && <Text className="description">{server.description}</Text>}
+        {server.discord?.url && <ExternalLink className="back" href={server.discord.url} target="_blank" rel="noopener noreferrer">
+          {t("joinDiscord")} <ExternalIcon size={14} />
+        </ExternalLink>}
         {server.website && <ExternalLink className="back" href={server.website} target="_blank" rel="noopener noreferrer">{t("website")} <ExternalIcon size={14} /></ExternalLink>}
       </Section>
       <PlayerChart key={server.id} id={server.id} t={t} locale={locale} />

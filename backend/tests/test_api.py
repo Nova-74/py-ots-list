@@ -376,7 +376,7 @@ def test_charts_use_the_latest_public_check_in_each_interval(client, monkeypatch
     ]
     weekly = client.get(url, {"range": "7d"}).json()["points"]
     assert len(weekly) == 169
-    assert weekly[-1] == {"at": int(hour.timestamp() * 1000), "players": 0, "online": 1}
+    assert weekly[-1] == {"at": int(hour.timestamp() * 1000), "players": 0, "online": 1, "checked": 2}
     monthly = client.get(url, {"range": "30d"}).json()["points"]
     assert len(monthly) == 721
     assert monthly[-193]["online"] == 2
@@ -412,7 +412,10 @@ def test_chart_movers_compare_two_sampled_windows_and_rank_signed_changes(client
             )
     Sample.objects.create(server=rows["gain"], at=end, players=None)
     Sample.objects.create(server=rows["short"], at=end, players=None)
-    Sample.objects.create(server=rows["gain"], at=start + timedelta(hours=2), players=999)
+    for index in range(6):
+        Sample.objects.create(
+            server=rows["gain"], at=start + timedelta(hours=1, minutes=index * 5 + 1), players=999
+        )
     result = client.get("/api/charts", {"range": "24h"}).json()
     assert [(change["name"], change["change"]) for change in result["gains"]] == [
         ("gain", 35),
@@ -427,7 +430,7 @@ def test_chart_popularity_weights_categories_by_fresh_players(client, monkeypatc
     stamp = now()
     monkeypatch.setattr(views, "now", lambda: stamp)
     url = "/api/charts/popularity"
-    assert client.get(url).json() == {"total": 0, "client": [], "pvp": []}
+    assert client.get(url).json() == {"total": 0, "client": [], "pvp": [], "worlds": [], "otherPlayers": 0}
     for idx, (version, pvp, players) in enumerate(
         [
             ("15.25", "open", 100),

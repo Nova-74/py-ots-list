@@ -16,7 +16,6 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import (
-    Avg,
     Case,
     Count,
     ExpressionWrapper,
@@ -29,7 +28,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Cast, Lower, NullIf, Replace, Round, StrIndex, Substr, TruncHour
+from django.db.models.functions import Cast, Lower, NullIf, Replace, StrIndex, Substr, TruncHour
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -38,7 +37,9 @@ from django.utils.http import urlsafe_base64_decode
 from django.utils.timezone import now
 from django.views.decorators.http import require_safe
 
-from .models import Account, Sample, Server
+from .analytics import RANGES, chart_data, latest_checks, span
+from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
+from .models import Account, DiscordSample, Sample, Server
 from .services import PVP_TYPES, STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
 from .status import StatusError, normalize_host, probe
 
@@ -58,9 +59,9 @@ SORT = {
     "country": ("asc", ("sort_country",)),
     "pvp": ("asc", ("sort_pvp",)),
     "exp": ("desc", ("sort_exp",)),
+    "discordMembers": ("desc", ("sort_discord",)),
     "newest": ("desc", ("created_at",)),
 }
-RANGES = {"24h": 1, "7d": 7, "30d": 30}
 
 
 def api(*methods, account=False):
@@ -250,7 +251,7 @@ def directory(request):
     current_time = now()
     base = public_servers()
     online = fresh(current_time)
-    rows = base
+    rows = base.select_related("discord_invite__guild")
     cutoff = current_time - STALE_AFTER
     query = request.GET.get("q", "").strip()[:120]
     if query:
@@ -304,6 +305,13 @@ def directory(request):
         ),
         sort_client=client_version,
         sort_pvp=NullIf("pvp", Value("")),
+        sort_discord=Case(
+            When(
+                discord_invite__status="verified",
+                discord_invite__guild__counted_at__gte=current_time - FRESHNESS,
+                then=F("discord_invite__guild__members"),
+            ),
+        ),
         sort_exp=Cast(NullIf(Replace(Lower("experience"), Value("x"), Value("")), Value("")), FloatField()),
     )
     order = [getattr(F(field), direction)(nulls_last=True) for field in fields]
@@ -324,7 +332,7 @@ def directory(request):
 
 @api("GET")
 def detail(request, server_id):
-    server = get_object_or_404(public_servers(), pk=server_id)
+    server = get_object_or_404(public_servers().select_related("discord_invite__guild"), pk=server_id)
     return JsonResponse(serialize(server, now()))
 
 
@@ -367,70 +375,72 @@ def history(request, server_id):
     )
 
 
-def chart_changes(start, end, period):
-    window = timedelta(hours=1 if period == "24h" else 24)
-    minimum_checks = 6 if period == "24h" else 12
-    first = Q(at__gte=start, at__lt=start + window)
-    last = Q(at__gt=end - window, at__lte=end)
-    changes = list(
-        Sample.objects.filter(first | last, players__isnull=False, server__in=public_servers())
-        .values("server_id", name=F("server__name"))
-        .alias(
-            first_checks=Count("pk", filter=first),
-            last_checks=Count("pk", filter=last),
-        )
-        .filter(first_checks__gte=minimum_checks, last_checks__gte=minimum_checks)
-        .annotate(
-            change=Cast(Round(Avg("players", filter=last) - Avg("players", filter=first)), IntegerField())
-        )
-        .exclude(change=0)
-        .order_by("-change", "server_id")
-    )
-    return {
-        "gains": [row for row in changes if row["change"] > 0][:5],
-        "losses": [row for row in reversed(changes) if row["change"] < 0][:5],
-    }
+def chart_period(request):
+    period = request.GET.get("range", "24h")
+    if period not in RANGES:
+        raise ApiError("invalid_range")
+    return period
 
 
 @api("GET")
 def charts(request):
-    period = request.GET.get("range", "24h")
-    if period not in RANGES:
-        raise ApiError("invalid_range")
-    current_time = now()
-    start = current_time - timedelta(days=RANGES[period])
-    interval = 300 if period == "24h" else 3600
+    return JsonResponse(chart_data(now(), chart_period(request)))
 
-    # Pick one check per server and interval before summing to avoid counting repeat polls.
-    bounds = [connection.ops.adapt_datetimefield_value(stamp) for stamp in (start, current_time)]
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            WITH latest_checks AS (
-                SELECT unixepoch(sample.at) / %s * %s AS bucket,
-                       sample.server_id, MAX(sample.at) AS checked_at
-                FROM directory_sample AS sample
-                JOIN directory_server AS server ON server.id = sample.server_id
-                WHERE sample.at BETWEEN %s AND %s AND NOT server.hidden AND NOT server.blocked
-                GROUP BY bucket, sample.server_id
-            )
-            SELECT bucket, COALESCE(SUM(sample.players), 0), COUNT(sample.players)
-            FROM latest_checks AS latest
-            JOIN directory_sample AS sample
-                ON sample.server_id = latest.server_id AND sample.at = latest.checked_at
-            GROUP BY bucket
-            """,
-            [interval, interval, *bounds],
-        )
-        totals = {bucket: (players, online) for bucket, players, online in cursor.fetchall()}
 
-    first = int(start.timestamp()) // interval * interval
-    last = int(current_time.timestamp()) // interval * interval
+@api("GET")
+def chart_reliability(request):
+    period = chart_period(request)
+    start, _, _ = span(now(), period)
+    rows = (
+        Sample.objects.filter(at__range=(start, now()), server__in=public_servers())
+        .values("server_id", name=F("server__name"))
+        .annotate(attempts=Count("pk"), failures=Count("pk", filter=Q(players__isnull=True)))
+        .filter(attempts__gte=12)
+        .alias(failure_rate=ExpressionWrapper(1.0 * F("failures") / F("attempts"), FloatField()))
+        .order_by("-failure_rate", "-attempts", "server_id")[:10]
+    )
+    return JsonResponse({"items": list(rows)})
+
+
+@api("GET")
+def chart_checks(request, server_id):
+    get_object_or_404(public_servers(), pk=server_id)
+    end = now()
+    start, interval, stamps = span(end, chart_period(request))
+    checks = {
+        bucket: players is not None
+        for _, _, bucket, players, _, _ in latest_checks(start, end, interval, server_id)
+    }
+    return JsonResponse({"points": [{"at": stamp * 1000, "success": checks.get(stamp)} for stamp in stamps]})
+
+
+@api("GET")
+def chart_discord(request):
+    period = chart_period(request)
+    stamp = now()
+    all_guilds = public_guilds()
+    leaders = list(
+        all_guilds.filter(counted_at__gte=stamp - FRESHNESS, members__isnull=False)
+        .order_by("-members", "id")
+        .values("id", "name", "members")[:5]
+    )
+    selected = request.GET.get("guild") or (leaders[0]["id"] if leaders else None)
+    if not selected:
+        return JsonResponse({"communities": leaders, "guild": None, "points": []})
+    guild = get_object_or_404(all_guilds, pk=selected)
+    start = stamp - timedelta(days=RANGES[period])
+    hours = range(int(start.timestamp()) // 3600 * 3600, int(stamp.timestamp()) + 1, 3600)
+    values = {
+        int(at.timestamp()): (members, online)
+        for at, members, online in DiscordSample.objects.filter(
+            guild=guild, at__gte=start.replace(minute=0, second=0, microsecond=0)
+        ).values_list("at", "members", "online")
+    }
     points = []
-    for stamp in range(first, last + 1, interval):
-        players, online = totals.get(stamp, (None, None))
-        points.append({"at": stamp * 1000, "players": players, "online": online})
-    return JsonResponse({"points": points, **chart_changes(start, current_time, period)})
+    for hour in hours:
+        members, online = values.get(hour, (None, None))
+        points.append({"at": hour * 1000, "members": members, "online": online})
+    return JsonResponse({"communities": leaders, "guild": guild.pk, "points": points})
 
 
 @api("GET")
@@ -453,9 +463,13 @@ def chart_popularity(request):
     other = sum(entry["players"] for entry in known[5:])
     if other:
         client.append({"name": None, "players": other})
+    total = sum(entry["players"] for entry in client_share)
+    worlds = list(rows.order_by("-players", "id").values("id", "name", "players")[:5])
     return JsonResponse(
         {
-            "total": sum(entry["players"] for entry in client_share),
+            "total": total,
+            "worlds": worlds,
+            "otherPlayers": total - sum(world["players"] for world in worlds),
             "client": client,
             "pvp": share_for(pvp),
         }
@@ -478,7 +492,7 @@ def statistics(request):
             )
             .order_by("-servers", field)[:20]
         )
-    return JsonResponse({"summary": totals, **groups})
+    return JsonResponse({"summary": totals, "discord": public_summary(now()), **groups})
 
 
 def listing_fields(data):
@@ -487,6 +501,13 @@ def listing_fields(data):
     if pvp and pvp not in PVP_TYPES:
         raise ApiError("invalid_input")
     return description, pvp
+
+
+def listing_invite(data):
+    try:
+        return invite_code(string(data, "discordInvite", 240).strip())
+    except ValueError as error:
+        raise ApiError("invalid_discord") from error
 
 
 @api("POST", account=True)
@@ -498,6 +519,7 @@ def submit(request):
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ApiError("invalid_endpoint")
     description, pvp = listing_fields(data)
+    code = listing_invite(data)
     try:
         host = normalize_host(string(data, "host", 253))
         if Server.objects.filter(host=host, port=port).exists():
@@ -511,15 +533,20 @@ def submit(request):
     except StatusError as error:
         raise ApiError(str(error), 422) from error
     checked_at = now()
-    server = publish(request.user, host, port, description, pvp, result, checked_at)
+    server = publish(request.user, host, port, description, pvp, result, checked_at, guild_invite(code))
     return JsonResponse(serialize(server, checked_at), status=201)
 
 
 @api("GET", account=True)
 def mine(request):
-    listings = public_servers().filter(submitted_by=request.user).order_by("-created_at")
+    listings = (
+        public_servers()
+        .filter(submitted_by=request.user)
+        .select_related("discord_invite__guild")
+        .order_by("-created_at")
+    )
     current_time = now()
-    return JsonResponse({"items": [serialize(row, current_time) for row in listings]})
+    return JsonResponse({"items": [serialize(row, current_time, owner=True) for row in listings]})
 
 
 @api("PATCH", "DELETE", account=True)
@@ -529,10 +556,13 @@ def manage(request, server_id):
     if request.method == "DELETE":
         user_listings.filter(pk=server.pk).delete()
         return JsonResponse({"ok": True})
-    description, pvp = listing_fields(body(request))
-    user_listings.filter(pk=server.pk).update(description=description, pvp=pvp)
+    data = body(request)
+    description, pvp = listing_fields(data)
+    if "discordInvite" in data:
+        server.discord_invite = guild_invite(listing_invite(data))
     server.description, server.pvp = description, pvp
-    return JsonResponse(serialize(server, now()))
+    server.save(update_fields=["description", "pvp", "discord_invite"])
+    return JsonResponse(serialize(server, now(), owner=True))
 
 
 @require_safe

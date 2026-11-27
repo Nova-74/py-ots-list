@@ -23,7 +23,33 @@ class Account(AbstractUser):
     objects = AccountManager()
 
 
+class DiscordGuild(models.Model):
+    id = models.CharField(primary_key=True, max_length=24)
+    name = models.CharField(max_length=120)
+    members = models.PositiveBigIntegerField(null=True)
+    online = models.PositiveBigIntegerField(null=True)
+    counted_at = models.DateTimeField(null=True)
+
+
+class DiscordInvite(models.Model):
+    code = models.CharField(primary_key=True, max_length=100)
+    guild = models.ForeignKey(DiscordGuild, null=True, on_delete=models.SET_NULL)
+    status = models.CharField(max_length=10, default="pending")
+    next_check = models.DateTimeField(null=True, db_index=True)
+
+
+class DiscordSample(models.Model):
+    guild = models.ForeignKey(DiscordGuild, on_delete=models.CASCADE)
+    at = models.DateTimeField(db_index=True)
+    members = models.PositiveBigIntegerField(null=True)
+    online = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["guild", "at"], name="unique_discord_hour")]
+
+
 class Server(models.Model):
+    discord_invite = models.ForeignKey(DiscordInvite, null=True, blank=True, on_delete=models.SET_NULL)
     submitted_by = models.ForeignKey(Account, on_delete=models.PROTECT)
     host = models.CharField(max_length=253)
     port = models.PositiveIntegerField()
@@ -55,6 +81,8 @@ class Sample(models.Model):
     server = models.ForeignKey(Server, on_delete=models.CASCADE)
     at = models.DateTimeField()
     players = models.PositiveBigIntegerField(null=True)
+    client = models.CharField(max_length=32, null=True)
+    pvp = models.CharField(max_length=12, null=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["server", "at"], name="unique_status_sample")]

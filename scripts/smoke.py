@@ -30,6 +30,7 @@ def checks():
     assert json.loads(get("/healthz")) == {"ok": True}
     assert b"OTS List" in get("/")
     assert b"<svg" in get("/brand.svg")
+    assert b"OTS List" in get("/charts")
 
 
 def main():
@@ -37,6 +38,7 @@ def main():
         compose("up", "--build", "--detach", "--wait")
         checks()
         assert not json.loads(get("/api/servers"))["items"]
+        assert not json.loads(get("/api/charts/discord"))["communities"]
         compose(
             "exec", "-T", "ots-list", "python", "manage.py", "shell", "--command",
             "from django.utils.timezone import now; from directory.models import Account; "
@@ -56,6 +58,11 @@ def main():
         assert json.loads(get("/api/session"))["demo"]
         demo = json.loads(get("/api/servers"))["items"]
         assert len(demo) == 12 and all(entry["name"] != "Docker Fixture" for entry in demo)
+        assert all(entry["discord"]["members"] > 0 and entry["discord"]["url"] is None for entry in demo)
+        discord = json.loads(get("/api/statistics"))["discord"]
+        assert discord["listings"] == 12 and discord["communities"] == 6
+        assert json.loads(get("/api/charts?range=7d"))["clientHistory"]["series"]
+        assert len(json.loads(get("/api/charts/discord?range=7d"))["points"]) == 169
 
         ENV["OTS_DEMO"] = "0"
         compose("up", "--detach", "--wait", "--no-build")

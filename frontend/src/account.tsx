@@ -26,6 +26,9 @@ function ListingFields({ t, server }: Pick<Ui, "t"> & { server?: Server }) {
   return <>
     <Label>{t("pvp")}<NativeSelect name="pvp" defaultValue={server?.pvp ?? ""}><NativeSelectOption value="">—</NativeSelectOption>
       {pvpTypes.map((type) => <NativeSelectOption key={type} value={type}>{t(type)}</NativeSelectOption>)}</NativeSelect></Label>
+    <Label>{t("discordInvite")}<Input type="url" name="discordInvite" maxLength={240}
+      placeholder="https://discord.gg/…" defaultValue={server?.discord?.url ?? ""} /></Label>
+    {server?.discord && <Caption>{t(server.discord.status === "pending" ? "discordPending" : server.discord.status === "verified" ? "discordVerified" : "discordExpired")}</Caption>}
     <Label>{t("description")}<Textarea name="description" rows={4} maxLength={2000} defaultValue={server?.description ?? ""} /></Label>
   </>
 }
@@ -34,6 +37,7 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
   server: Server; onWithdraw: () => void
 }) {
   const [message, setMessage] = useState("")
+  const [current, setCurrent] = useState(server)
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -42,9 +46,10 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
     setBusy(true)
     setMessage("")
     try {
-      await write(`/servers/${server.id}/manage`, method, data, session.csrf, locale)
+      const updated = await write<Server>(`/servers/${server.id}/manage`, method, data, session.csrf, locale)
       if (method === "DELETE") onWithdraw()
       else {
+        setCurrent(updated)
         setMessage(t("saved"))
         setError(false)
       }
@@ -61,7 +66,7 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
     void change("PATCH", Object.fromEntries(new FormData(event.currentTarget)))
   }}>
     <Box><Subheading><Link to={`/servers/${server.id}`}>{server.name}</Link></Subheading><Caption>{address(server)}</Caption></Box>
-    <ListingFields t={t} server={server} />
+    <ListingFields t={t} server={current} />
     <Box className="button-row">
       <Button disabled={busy} type="submit">{t("save")}</Button>
       <Button disabled={busy} type="button" variant="outline" onClick={() => setConfirm(!confirm)}>{t("withdraw")}</Button>

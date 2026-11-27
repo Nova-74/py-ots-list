@@ -1,4 +1,4 @@
-import { Box, Heading, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, FactLabel, FactList, FactValue, Heading, Section, Subheading, Text } from "@/components/ui/layout"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Stat, type Statistics, useResource } from "./api"
 import { region } from "./i18n"
@@ -33,6 +33,14 @@ export default function StatsPage({ t, locale }: Ui) {
         <Breakdown t={t} locale={locale} heading={t("byEngine")} dimension={t("engine")}
           rows={data.engine.map((group) => ({ ...group, name: group.engine }))} />
       </Box>
+      <Section className="detail-panel">
+        <Subheading>{t("discordCommunity")}</Subheading>
+        <FactList className="detail-facts">
+          <Box><FactLabel>{t("discordListings")}</FactLabel><FactValue>{data.discord.listings.toLocaleString(locale)}</FactValue></Box>
+          <Box><FactLabel>{t("discordGuilds")}</FactLabel><FactValue>{data.discord.communities.toLocaleString(locale)}</FactValue></Box>
+          <Box><FactLabel>{t("discordMemberships")}</FactLabel><FactValue>{data.discord.memberships?.toLocaleString(locale) ?? "—"}</FactValue></Box>
+        </FactList>
+      </Section>
     </>}</Loaded>
   </>
 }

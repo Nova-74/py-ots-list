@@ -2,7 +2,7 @@ import { ModelPicker, type PickerOption } from "@/components/ui/model-picker"
 import { PromptBox } from "@/components/ui/prompt-box"
 import { SearchingStatus } from "@/components/ui/ai-status"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Caption, Form, Heading, Inline, Link, Nav, Section } from "@/components/ui/layout"
+import { Caption, ExternalLink, Form, Heading, Inline, Link, Nav, Section } from "@/components/ui/layout"
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Gamepad2, Globe2, Swords, X } from "lucide-react"
 import { type FormEvent } from "react"
 import { useSearchParams } from "react-router-dom"
@@ -21,6 +21,7 @@ const columns = [
   { name: "country", defaultDirection: "asc" },
   { name: "pvp", defaultDirection: "asc" },
   { name: "exp", defaultDirection: "desc" },
+  { name: "discordMembers", defaultDirection: "desc" },
 ] as const
 
 export function DirectoryPage({ t, locale }: Ui) {
@@ -137,6 +138,13 @@ export function DirectoryPage({ t, locale }: Ui) {
             <TableCell className="number">{server.uptime.toLocaleString(locale)}%</TableCell><TableCell>{server.client || "—"}</TableCell>
             <TableCell>{server.country ? region(locale, server.country) : "—"}</TableCell>
             <TableCell>{server.pvp ? t(server.pvp) : "—"}</TableCell><TableCell>{server.experience || "—"}</TableCell>
+            <TableCell className="number" title={server.discord?.checkedAt
+              ? `${t("checkedAt")} ${new Date(server.discord.checkedAt).toLocaleString(locale)}` : undefined}>
+              {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}
+              {server.discord?.url && <Caption><ExternalLink href={server.discord.url} target="_blank" rel="noopener noreferrer" className="server-link">
+                {t("joinDiscord")}
+              </ExternalLink></Caption>}
+            </TableCell>
           </TableRow>)}</TableBody>
         </Table>
         {data.items.length === 0 && <Empty>

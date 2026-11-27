@@ -6,6 +6,7 @@ from math import sin, tau
 
 from django.db import transaction
 
+from .discord import seed_community
 from .models import Account, Sample, Server
 from .status import Status
 
@@ -84,7 +85,11 @@ def seed_demo(stamp):
                 "online": status is not None,
             },
         )
+        seed_community(row, stamp, index)
         if not created:
+            Sample.objects.filter(
+                server=row, players__isnull=False, client__isnull=True, pvp__isnull=True
+            ).update(client=world.client, pvp=world.pvp)
             continue
         step_minutes = list(range(0, 1440, 5)) + list(range(1440, 43200, 60))
         base = world.players or 74
@@ -93,11 +98,14 @@ def seed_demo(stamp):
                 Sample(
                     server=row,
                     at=at,
-                    players=None
-                    if (step < 90 and status is None) or (step // 5 + index) % 127 in (45, 46)
-                    else active_players(base, at),
+                    players=active_players(base, at) if connected else None,
+                    client=world.client if connected else None,
+                    pvp=world.pvp if connected else None,
                 )
                 for step in step_minutes
                 for at in (stamp - timedelta(minutes=step),)
+                for connected in (
+                    not ((step < 90 and status is None) or (step // 5 + index) % 127 in (45, 46)),
+                )
             ]
         )

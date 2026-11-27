@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.utils.timezone import now
 
 from .demo import BY_HOST
+from .discord import invite_data
 from .models import RateWindow, Sample, Server
 from .status import StatusError, probe
 
@@ -49,7 +50,7 @@ def state(server, current_time):
     return "online" if server.online else "offline"
 
 
-def serialize(server, current_time):
+def serialize(server, current_time, owner=False):
     status = state(server, current_time)
     return {
         "id": server.pk,
@@ -70,11 +71,12 @@ def serialize(server, current_time):
         "uptime": round(100 * server.successful_checks / server.total_checks, 2),
         "checkedAt": server.last_checked,
         "createdAt": server.created_at,
+        "discord": invite_data(server.discord_invite, current_time, owner),
     }
 
 
 @transaction.atomic
-def publish(account, host, port, description, pvp, result, checked_at):
+def publish(account, host, port, description, pvp, result, checked_at, discord_invite=None):
     try:
         with transaction.atomic():
             server = Server.objects.create(
@@ -83,6 +85,7 @@ def publish(account, host, port, description, pvp, result, checked_at):
                 port=port,
                 description=description,
                 pvp=pvp,
+                discord_invite=discord_invite,
                 **asdict(result),
                 online=True,
                 total_checks=1,
@@ -94,7 +97,7 @@ def publish(account, host, port, description, pvp, result, checked_at):
         if Server.objects.filter(host=host, port=port).exists():
             raise ApiError("already_listed", 409) from error
         raise
-    Sample.objects.create(server=server, at=checked_at, players=result.players)
+    Sample.objects.create(server=server, at=checked_at, players=result.players, client=result.client, pvp=pvp)
     return server
 
 
@@ -114,7 +117,13 @@ def record(server_id, result, checked_at):
             setattr(server, attribute, value)
         server.peak = max(previous_peak, result.peak, result.players)
     server.save()
-    Sample.objects.create(server=server, at=checked_at, players=result.players if result else None)
+    Sample.objects.create(
+        server=server,
+        at=checked_at,
+        players=result.players if result else None,
+        client=result.client if result else None,
+        pvp=server.pvp if result else None,
+    )
 
 
 async def poll_one(server):

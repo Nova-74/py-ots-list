@@ -3,28 +3,48 @@ import type { Locale, Pvp } from "./i18n"
 
 export type Session = { email: string | null; csrf: string; demo: boolean }
 export type Status = "online" | "offline" | "stale"
+export type DiscordListing = {
+  status: "pending" | "verified" | "expired"; url: string | null
+  members: number | null; online: number | null; checkedAt: string | null
+}
+export type DiscordStatistics = { listings: number; communities: number; memberships: number | null }
 export type Server = {
   id: number; host: string; port: number; name: string; status: Status; pvp: Pvp | "";
   players: number | null; maximum: number; peak: number; uptime: number; client: string;
   country: string; engine: string; website: string; description: string; experience: string;
-  checkedAt: string; createdAt: string;
+  checkedAt: string; createdAt: string; discord?: DiscordListing | null;
 }
 export type Summary = { servers: number; online: number; players: number; checkedAt: string | null }
 export type Directory = { items: Server[]; page: number; pages: number; summary: Summary; countries: string[]; clients: string[] }
 export type Stat = { servers: number; players: number }
-export type Statistics = { summary: Summary; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
+export type Statistics = { summary: Summary; discord: DiscordStatistics; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
 export const historyRanges = ["24h", "7d", "30d"] as const
 export type HistoryRange = (typeof historyRanges)[number]
 export type PlayerChange = { server_id: number; name: string; change: number }
+export type ActivityPoint = { at: number; players: number | null; online: number | null; checked: number | null }
+export type ShareHistory = { series: string[]; points: { at: number; players: Record<string, number> }[] }
 export type ChartHistory = {
-  points: { at: number; players: number | null; online: number | null }[]
+  points: ActivityPoint[]
+  comparable: number
+  surges: (PlayerChange & { before: number; after: number; at: number })[]
+  clientHistory: ShareHistory
+  pvpHistory: ShareHistory
   gains: PlayerChange[]
   losses: PlayerChange[]
 }
 export type Popularity = {
   total: number
+  worlds: { id: number; name: string; players: number }[]
+  otherPlayers: number
   client: { name: string | null; players: number }[]
   pvp: { name: Pvp | ""; players: number }[]
+}
+export type Reliability = { items: { server_id: number; name: string; attempts: number; failures: number }[] }
+export type CheckHistory = { points: { at: number; success: boolean | null }[] }
+export type DiscordHistory = {
+  communities: { id: string; name: string; members: number }[]
+  guild: string | null
+  points: { at: number; members: number | null; online: number | null }[]
 }
 export type History = { points: { at: number; players: number | null }[]; interval: number }
 
