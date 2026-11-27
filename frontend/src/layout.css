@@ -95,7 +95,22 @@
 .filter-controls .filter-trigger[data-state=open], .filter-controls .filter-trigger[data-variant=secondary] { color: var(--foreground); }
 .filter-controls .filter-trigger { gap: 4px; padding-inline: 6px; font-size: .75rem; }
 .filter-trigger span { max-width: 115px; overflow: hidden; text-overflow: ellipsis; }
-.filter-menu { max-width: calc(100vw - 28px); }
+.filter-menu {
+  width: min(230px, calc(100vw - 28px));
+  max-height: var(--radix-popover-content-available-height);
+  display: flex;
+}
+.filter-command { display: flex; flex-direction: column; width: 100%; min-height: 0; }
+.filter-search { display: flex; align-items: center; gap: 7px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.filter-search svg { flex-shrink: 0; color: var(--muted-foreground); }
+.filter-search input { flex: 1; min-width: 0; min-height: 36px; outline: none; font-size: .8125rem; }
+.filter-search input::placeholder { color: var(--muted-foreground); }
+.filter-options { min-height: 0; max-height: 240px; overflow: auto; padding: 4px; }
+.filter-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 7px; border-radius: var(--radius-sm); cursor: pointer; font-size: .8125rem; }
+.filter-option[data-selected=true] { background: var(--accent); color: var(--accent-foreground); }
+.filter-option svg { flex-shrink: 0; visibility: hidden; }
+.filter-option[data-chosen=true] svg { visibility: visible; }
+.filter-empty { padding: 10px 7px; color: var(--muted-foreground); font-size: .8125rem; }
 .search-status {
   position: absolute;
   bottom: calc(100% + 6px);

@@ -101,6 +101,9 @@ TIME_ZONE = "UTC"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 BRAND_FILE = Path(os.environ.get("OTS_BRAND_FILE", BASE_DIR.parent / "frontend" / "public" / "brand.svg"))
+COUNTRIES_FILE = Path(
+    os.environ.get("OTS_COUNTRIES_FILE", BASE_DIR.parent / "frontend" / "src" / "countries.json")
+)
 WHITENOISE_ROOT = os.environ.get("OTS_WEB_ROOT", str(BASE_DIR.parent / "frontend" / "dist"))
 WHITENOISE_IMMUTABLE_FILE_TEST = r"/assets/[^/]+-[a-zA-Z0-9_-]{8,}\."
 STORAGES = {

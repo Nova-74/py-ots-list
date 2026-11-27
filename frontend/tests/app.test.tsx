@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
 import { AccountPage } from "../src/account"
-import { errorKey, translator } from "../src/i18n"
+import { errorKey, region, translator } from "../src/i18n"
 import type { Server, Session } from "../src/api"
 
 const server: Server = {
@@ -64,8 +64,10 @@ function chooseLanguage(name: string, language: string) {
 
 async function selectFilter(name: string, value: string) {
   const control = within(screen.getByRole("region", { name: "Search", exact: true })).getByRole("button", { name, exact: true })
-  fireEvent.keyDown(control, { key: "Enter" })
-  fireEvent.click(await screen.findByRole("menuitemradio", { name: value, exact: true }))
+  fireEvent.click(control)
+  const picker = within(screen.getByRole("dialog", { name }))
+  fireEvent.change(picker.getByRole("combobox"), { target: { value } })
+  fireEvent.click(await picker.findByRole("option", { name: value, exact: true }))
   await screen.findByText(server.name)
 }
 
@@ -137,9 +139,14 @@ describe("directory and preferences", () => {
     await screen.findByText(server.name)
     const country = within(screen.getByRole("region", { name: "Search", exact: true })).getByRole("button", { name: "Country" })
     expect(country).toHaveTextContent("Country")
-    fireEvent.keyDown(country, { key: "Enter" })
-    const all = screen.getByRole("menuitemradio", { name: "All", checked: true })
-    fireEvent.keyDown(all, { key: "Escape" })
+    fireEvent.click(country)
+    const picker = within(screen.getByRole("dialog", { name: "Country" }))
+    const input = picker.getByRole("combobox")
+    expect(picker.getByRole("option", { name: "All" })).toHaveAttribute("data-chosen", "true")
+    fireEvent.change(input, { target: { value: "nonexistent" } })
+    expect(picker.getByText("No matching options")).toBeVisible()
+    expect(picker.queryAllByRole("option")).toHaveLength(0)
+    fireEvent.keyDown(input, { key: "Escape" })
     fill("Search servers", "Atlas")
     click("Search")
     expect(screen.getByText("Searching servers…")).toBeVisible()
@@ -172,14 +179,36 @@ describe("directory and preferences", () => {
     await waitFor(() => expect(table.getAllByRole("row")[1]).toHaveTextContent(bare.name))
     await act(async () => finishEarlier({ ok: true, json: async () => many }))
     expect(table.getAllByRole("row")[1]).toHaveTextContent(bare.name)
+    click("Server")
+    expect(name).not.toHaveAttribute("aria-sort")
+    expect(fetcher).toHaveBeenLastCalledWith("/api/servers?country=PL", expect.objectContaining({ signal: expect.any(AbortSignal) }))
     click("Players online")
     expect(name).not.toHaveAttribute("aria-sort")
     expect(players).toHaveAttribute("aria-sort", "descending")
     click("Players online")
     expect(players).toHaveAttribute("aria-sort", "ascending")
     click("Players online")
-    expect(players).toHaveAttribute("aria-sort", "descending")
+    expect(players).not.toHaveAttribute("aria-sort")
     await act(async () => {})
+  })
+
+  it("refreshes country sorting when the displayed language changes", async () => {
+    routes["/api/servers"] = many
+    const us = { ...bare, country: "US" }
+    const se = { ...server, country: "SE" }
+    routes["/api/servers?sort=country&direction=asc&lang=en"] = { ...many, items: [se, us] }
+    routes["/api/servers?sort=country&direction=asc&lang=pl"] = { ...many, items: [us, se] }
+    visit()
+    const table = within(await screen.findByRole("table", { name: "Directory" }))
+    const country = table.getByRole("columnheader", { name: "Country" })
+    fireEvent.click(within(country).getByRole("button"))
+    expect(await table.findByText("Sweden")).toBeVisible()
+    expect(table.getAllByRole("row")[1]).toHaveTextContent("Sweden")
+    chooseLanguage("Language", "Polski")
+    await waitFor(() => expect(table.getAllByRole("row")[1]).toHaveTextContent("Stany Zjednoczone"))
+    expect(table.getByText("Szwecja")).toBeVisible()
+    expect(country).toHaveAttribute("aria-sort", "ascending")
+    expect(region("en", "legacy")).toBe("legacy")
   })
 
   it("reports a failed query and can retry", async () => {

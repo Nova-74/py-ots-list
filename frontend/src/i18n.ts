@@ -1,3 +1,5 @@
+import countryNames from "./countries.json"
+
 export type Locale = "en" | "pl"
 
 const copy = {
@@ -20,6 +22,8 @@ const copy = {
   live: ["Servers online", "Serwery online"],
   serverCount: ["Servers", "Serwery"],
   listed: ["Listed servers", "Wszystkie serwery"],
+  searchOptions: ["Search options", "Szukaj opcji"],
+  noOptions: ["No matching options", "Brak pasujących opcji"],
   search: ["Search servers", "Szukaj serwerów"],
   country: ["Country", "Kraj"],
   pvp: ["PvP type", "Typ PvP"],
@@ -111,5 +115,6 @@ export function errorKey(value: string): Key {
 }
 
 export function region(locale: Locale, value: string) {
-  return new Intl.DisplayNames(locale, { type: "region" }).of(value)
+  const code = value.toUpperCase() as keyof typeof countryNames.en
+  return countryNames[locale][code] ?? value
 }

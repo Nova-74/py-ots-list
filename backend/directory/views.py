@@ -43,6 +43,11 @@ from .status import StatusError, normalize_host, probe
 
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 50
+# The shared catalog lists the exact displayed names in each language's alphabetical order.
+COUNTRY_RANKS = {
+    locale: {code: index for index, code in enumerate(names)}
+    for locale, names in json.loads(settings.COUNTRIES_FILE.read_text(encoding="utf8")).items()
+}
 SORT = {
     "name": ("asc", ("sort_name",)),
     "players": ("desc", ("active_players",)),
@@ -264,7 +269,21 @@ def directory(request):
     page_input = request.GET.get("page", "")
     page = min(pages, max(1, int(page_input))) if re.fullmatch(r"[0-9]{1,8}", page_input) else 1
     start = (page - 1) * PAGE_SIZE
-    default_direction, fields = SORT.get(request.GET.get("sort"), SORT["players"])
+    sort = request.GET.get("sort")
+    default_direction, fields = SORT.get(sort, SORT["players"])
+    countries = options(base, "country")
+    if sort == "country":
+        ranks = COUNTRY_RANKS.get(request.GET.get("lang"), COUNTRY_RANKS["en"])
+        rows = rows.alias(
+            sort_country=Case(
+                *(
+                    When(country=code, then=Value(ranks[code.upper()]))
+                    for code in countries
+                    if code.upper() in ranks
+                ),
+                output_field=IntegerField(),
+            )
+        )
     direction = request.GET.get("direction")
     if direction not in ("asc", "desc"):
         direction = default_direction
@@ -283,7 +302,6 @@ def directory(request):
             default=Value(0),
         ),
         sort_client=client_version,
-        sort_country=NullIf("country", Value("")),
         sort_pvp=NullIf("pvp", Value("")),
         sort_exp=Cast(NullIf(Replace(Lower("experience"), Value("x"), Value("")), Value("")), FloatField()),
     )
@@ -297,7 +315,7 @@ def directory(request):
             "page": page,
             "pages": pages,
             "summary": summary,
-            "countries": options(base, "country"),
+            "countries": countries,
             "clients": options(base, "client"),
         }
     )

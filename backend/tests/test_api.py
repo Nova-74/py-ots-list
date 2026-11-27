@@ -313,6 +313,30 @@ def test_directory_sorts_visible_columns_before_pagination(client, monkeypatch):
     assert ordered("exp", "asc") == [b, a, c]
 
 
+def test_country_sort_uses_localized_names_across_pages(client, monkeypatch):
+    monkeypatch.setattr(views, "PAGE_SIZE", 2)
+    user = account()
+    url = "/api/servers"
+    assert client.get(url, {"sort": "country"}).json()["items"] == []
+    for code in ("GB", "PL", "SE", "US", "?!", ""):
+        row = add(user, f"fixture-{Server.objects.count()}.example")
+        Server.objects.filter(pk=row.pk).update(country=code)
+
+    def codes(lang, direction="asc"):
+        return [
+            entry["country"]
+            for page in (1, 2, 3)
+            for entry in client.get(
+                url, {"sort": "country", "direction": direction, "lang": lang, "page": page}
+            ).json()["items"]
+        ]
+
+    assert codes("en") == ["PL", "SE", "GB", "US", "?!", ""]
+    assert codes("pl") == ["PL", "US", "SE", "GB", "?!", ""]
+    assert codes("pl", "desc") == ["GB", "SE", "US", "PL", "?!", ""]
+    assert codes("unsupported") == codes("en")
+
+
 def test_worker_loss_recovery_and_pruning(transactional_db, monkeypatch):
     user = account()
     instant = now()

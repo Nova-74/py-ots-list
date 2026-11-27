@@ -26,7 +26,10 @@ const columns = [
 export function DirectoryPage({ t, locale }: Ui) {
   const [params, setParams] = useSearchParams()
   const filter = params.toString()
-  const directory = useResource<Directory>("/servers?" + filter)
+  const sort = params.get("sort")
+  const requestParams = new URLSearchParams(params)
+  if (sort === "country") requestParams.set("lang", locale)
+  const directory = useResource<Directory>("/servers?" + requestParams)
   const facets = directory.latest
   const results = { ...directory, data: directory.data ?? facets }
   const updating = !directory.data && !directory.error
@@ -42,21 +45,21 @@ export function DirectoryPage({ t, locale }: Ui) {
   ] as const satisfies readonly { name: Key; icon: typeof Activity; options: PickerOption[] }[]
   const hasFilters = filters.some(({ name }) => Boolean(params.get(name)))
   const searching = Boolean(query || hasFilters) && updating
-  const sort = params.get("sort")
   const sortedColumn = columns.find(({ name }) => name === sort)
-  const sortedName = sort === "newest" ? sort : sortedColumn?.name ?? "players"
   const direction = params.get("direction")
   const sortedDirection = direction === "asc" || direction === "desc"
     ? direction
-    : sortedColumn?.defaultDirection ?? "desc"
+    : sortedColumn?.defaultDirection
 
   function changeSort({ name, defaultDirection }: typeof columns[number]) {
     const next = new URLSearchParams(params)
-    const direction = name === sortedName
-      ? (sortedDirection === "asc" ? "desc" : "asc")
-      : defaultDirection
-    next.set("sort", name)
-    next.set("direction", direction)
+    if (name === sort && sortedDirection !== defaultDirection) {
+      next.delete("sort")
+      next.delete("direction")
+    } else {
+      next.set("sort", name)
+      next.set("direction", name === sort ? (defaultDirection === "asc" ? "desc" : "asc") : defaultDirection)
+    }
     next.delete("page")
     setParams(next)
   }
@@ -96,6 +99,8 @@ export function DirectoryPage({ t, locale }: Ui) {
             {filters.map(({ name, icon, options }) => <ModelPicker
               key={name}
               label={t(name)}
+              searchLabel={t("searchOptions")}
+              emptyLabel={t("noOptions")}
               icon={icon}
               options={options}
               value={params.get(name) ?? ""}
@@ -115,7 +120,7 @@ export function DirectoryPage({ t, locale }: Ui) {
         <Table aria-label={t("directory")}>
           <TableHeader><TableRow>
             {columns.map((column) => {
-              const active = sortedName === column.name
+              const active = sort === column.name
               const Icon = active ? (sortedDirection === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown
               return <TableHead key={column.name} scope="col"
                 aria-sort={active ? (sortedDirection === "asc" ? "ascending" : "descending") : undefined}>

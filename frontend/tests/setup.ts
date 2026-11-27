@@ -9,4 +9,5 @@ class ResizeObserverStub {
 }
 
 vi.stubGlobal("ResizeObserver", ResizeObserverStub)
+Element.prototype.scrollIntoView = vi.fn()
 afterEach(() => { cleanup(); localStorage.clear() })
