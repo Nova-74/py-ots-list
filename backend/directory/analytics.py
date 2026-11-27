@@ -17,17 +17,25 @@ def span(end, period):
     return start, interval, stamps
 
 
-def latest_checks(start, end, interval, server_id=None):
+def latest_checks(start, end, interval, server_ids=None):
     bounds = [connection.ops.adapt_datetimefield_value(stamp) for stamp in (start, end)]
+    params = [interval, interval, *bounds]
+    server_filter = ""
+    if server_ids is not None:
+        if not server_ids:
+            return
+        placeholders = ", ".join(["%s"] * len(server_ids))
+        server_filter = f"AND sample.server_id IN ({placeholders})"
+        params.extend(server_ids)
     with connection.cursor() as cursor:
         cursor.execute(
-            """
+            f"""
             WITH latest AS (
                 SELECT unixepoch(sample.at) / %s * %s AS bucket, sample.server_id, MAX(sample.at) AS checked_at
                 FROM directory_sample AS sample
                 JOIN directory_server AS server ON server.id = sample.server_id
                 WHERE sample.at BETWEEN %s AND %s AND NOT server.hidden AND NOT server.blocked
-                  AND (%s IS NULL OR server.id = %s)
+                  {server_filter}
                 GROUP BY sample.server_id, bucket
             )
             SELECT latest.server_id, server.name, bucket, sample.players, sample.client, sample.pvp
@@ -36,7 +44,7 @@ def latest_checks(start, end, interval, server_id=None):
             JOIN directory_server AS server ON server.id = latest.server_id
             ORDER BY latest.server_id, bucket
             """,
-            [interval, interval, *bounds, server_id, server_id],
+            params,
         )
         yield from cursor
 
@@ -73,14 +81,12 @@ def movement(values, window, stamps):
     return net, best, drop
 
 
-def daily_movers(end):
+def daily_changes(end, server_ids=None):
     end = end.replace(minute=0, second=0, microsecond=0)
     middle = end - timedelta(days=1)
     start = middle - timedelta(days=1)
     boundary = int(middle.timestamp())
-    gains, losses = [], []
-    comparable = 0
-    checks = latest_checks(start, end - timedelta(microseconds=1), HOUR)
+    checks = latest_checks(start, end - timedelta(microseconds=1), HOUR, server_ids)
     for (server_id, name), rows in groupby(checks, key=lambda row: row[:2]):
         previous, latest = [], []
         for _, _, bucket, players, _, _ in rows:
@@ -88,12 +94,16 @@ def daily_movers(end):
                 (previous if bucket < boundary else latest).append(players)
         if len(previous) < 12 or len(latest) < 12 or not sum(previous):
             continue
-        comparable += 1
         change = round((sum(latest) / len(latest)) / (sum(previous) / len(previous)) - 1, 3)
-        if change:
-            (gains if change > 0 else losses).append({"server_id": server_id, "name": name, "change": change})
+        yield {"server_id": server_id, "name": name, "change": change}
+
+
+def daily_movers(end):
+    changes = list(daily_changes(end))
+    gains = [row for row in changes if row["change"] > 0]
+    losses = [row for row in changes if row["change"] < 0]
     return {
-        "comparable": comparable,
+        "comparable": len(changes),
         "gains": sorted(gains, key=lambda row: (-row["change"], row["server_id"]))[:5],
         "losses": sorted(losses, key=lambda row: (row["change"], row["server_id"]))[:5],
     }

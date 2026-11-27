@@ -37,7 +37,7 @@ from django.utils.http import urlsafe_base64_decode
 from django.utils.timezone import now
 from django.views.decorators.http import require_safe
 
-from .analytics import RANGES, chart_data, daily_movers, latest_checks, span
+from .analytics import RANGES, chart_data, daily_changes, daily_movers, latest_checks, span
 from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
 from .models import PVP_TYPES, Account, DiscordSample, Sample, Server
 from .services import STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
@@ -317,11 +317,14 @@ def directory(request):
     )
     order = [getattr(F(field), direction)(nulls_last=True) for field in fields]
     summary = totals_for(base, online)
+    items = [serialize(row, current_time) for row in rows.order_by(*order, "id")[start : start + PAGE_SIZE]]
+    live_ids = [item["id"] for item in items if item["players"] is not None]
+    changes = {row["server_id"]: row["change"] for row in daily_changes(current_time, live_ids)}
+    for item in items:
+        item["dailyPlayerChange"] = changes.get(item["id"])
     return JsonResponse(
         {
-            "items": [
-                serialize(row, current_time) for row in rows.order_by(*order, "id")[start : start + PAGE_SIZE]
-            ],
+            "items": items,
             "page": page,
             "pages": pages,
             "summary": summary,
@@ -415,7 +418,7 @@ def chart_checks(request, server_id):
     start, interval, stamps = span(end, chart_period(request))
     checks = {
         bucket: players is not None
-        for _, _, bucket, players, _, _ in latest_checks(start, end, interval, server_id)
+        for _, _, bucket, players, _, _ in latest_checks(start, end, interval, [server_id])
     }
     return JsonResponse({"points": [{"at": stamp * 1000, "success": checks.get(stamp)} for stamp in stamps]})
 

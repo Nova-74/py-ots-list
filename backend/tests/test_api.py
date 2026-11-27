@@ -458,6 +458,22 @@ def test_daily_movers_compare_completed_hours_with_a_sufficient_baseline(client,
         "losses": [{"server_id": rows["loss"].pk, "name": "Atlas", "change": -0.25}],
     }
 
+    Server.objects.filter(pk__in=[row.pk for row in rows.values()]).update(
+        last_checked=end + timedelta(minutes=30)
+    )
+    items = client.get("/api/servers").json()["items"]
+    assert {item["host"]: item["dailyPlayerChange"] for item in items} == {
+        "gain.example": 0.5,
+        "loss.example": -0.25,
+        "steady.example": 0,
+        "zero.example": None,
+        "short-before.example": None,
+        "short-after.example": None,
+    }
+    Server.objects.filter(pk=rows["gain"].pk).update(online=False)
+    offline = client.get("/api/servers", {"q": "gain.example"}).json()["items"][0]
+    assert offline["players"] is None and offline["dailyPlayerChange"] is None
+
 
 def test_chart_popularity_weights_categories_by_fresh_players(client, monkeypatch):
     owner = account()

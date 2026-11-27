@@ -37,6 +37,7 @@ export function DirectoryPage({ t, locale }: Ui) {
   const all = { id: "", label: t("all") }
   const options = (ids: readonly Key[]) => ids.map((id) => ({ id, label: t(id) }))
   const byLabel = new Intl.Collator(locale, { numeric: true }).compare
+  const percentage = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" })
   const filters = [
     { name: "country", icon: Globe2, options: [all, ...(facets?.countries ?? []).map((id) => ({ id, label: region(locale, id)! })).sort((a, b) => byLabel(a.label, b.label))] },
     { name: "pvp", icon: Swords, options: [all, ...options(pvpTypes)] },
@@ -132,7 +133,13 @@ export function DirectoryPage({ t, locale }: Ui) {
           </TableRow></TableHeader>
           <TableBody>{data.items.map((server) => <TableRow key={server.id} data-status={server.status}>
             <TableCell><Link className="server-link" to={`/servers/${server.id}`}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
-            <TableCell className="number">{server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption></TableCell>
+            <TableCell className="number">
+              {server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption>
+              {server.dailyPlayerChange != null && <Caption className="player-change"
+                data-direction={Math.sign(server.dailyPlayerChange)} title={t("dailyComparison")}>
+                <Inline className="sr-only">{t("dailyComparison")} </Inline>{percentage.format(server.dailyPlayerChange)}
+              </Caption>}
+            </TableCell>
             <TableCell className="number" title={server.discord?.checkedAt
               ? `${t("checkedAt")} ${new Date(server.discord.checkedAt).toLocaleString(locale)}` : undefined}>
               {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}

@@ -15,7 +15,7 @@ export type Server = {
   checkedAt: string; createdAt: string; discord?: DiscordListing | null;
 }
 export type Summary = { servers: number; online: number; players: number; checkedAt: string | null }
-export type Directory = { items: Server[]; page: number; pages: number; summary: Summary; countries: string[]; clients: string[] }
+export type Directory = { items: (Server & { dailyPlayerChange?: number | null })[]; page: number; pages: number; summary: Summary; countries: string[]; clients: string[] }
 export type Stat = { servers: number; players: number }
 export type Statistics = { summary: Summary; discord: DiscordStatistics; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
 export const historyRanges = ["24h", "7d", "30d"] as const

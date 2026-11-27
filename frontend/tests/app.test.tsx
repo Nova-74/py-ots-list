@@ -433,6 +433,27 @@ describe("server information", () => {
     expect(await screen.findByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)
   })
 
+  it("shows signed daily changes under the player counts when enough history exists", async () => {
+    routes["/api/servers"] = { ...many, items: [
+      { ...server, dailyPlayerChange: 0.25 },
+      { ...server, id: 45, name: "Declining Fixture", dailyPlayerChange: -0.073 },
+      { ...server, id: 46, name: "Steady Fixture", dailyPlayerChange: 0 },
+      { ...bare, dailyPlayerChange: null },
+    ] }
+    visit()
+    const table = within(await screen.findByRole("table", { name: "Directory" }))
+    for (const [name, change, direction] of [
+      ["Atlas Fixture", "+25%", "1"], ["Declining Fixture", "-7.3%", "-1"], ["Steady Fixture", "0%", "0"],
+    ]) {
+      const playerCell = within(table.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell")[1]
+      const caption = within(playerCell).getByText(change)
+      expect(caption).toHaveAttribute("title", "Last 24h vs. previous 24h")
+      expect(caption).toHaveAttribute("data-direction", direction)
+    }
+    const offline = within(table.getByRole("row", { name: /Bare Fixture/ })).getAllByRole("cell")[1]
+    expect(within(offline).queryByTitle("Last 24h vs. previous 24h")).not.toBeInTheDocument()
+  })
+
   it("covers unknown routes and actions", () => {
     const page = visit("/missing")
     expect(screen.getByText("Page not found.")).toBeVisible()
