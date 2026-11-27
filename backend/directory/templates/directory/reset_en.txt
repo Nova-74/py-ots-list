@@ -1,0 +1,4 @@
+Reset your OTS List password
+{{ protocol }}://{{ domain }}/account/reset-confirm?uid={{ uid }}&token={{ token }}
+
+The link expires in one hour.

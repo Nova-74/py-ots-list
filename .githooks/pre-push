@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ -x .venv/bin/python ]; then
+    exec .venv/bin/python scripts/check.py
+fi
+if [ -f .venv/Scripts/python.exe ]; then
+    exec .venv/Scripts/python.exe scripts/check.py
+fi
+exec python scripts/check.py

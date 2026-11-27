@@ -1,0 +1,4 @@
+Zresetuj hasło w OTS List
+{{ protocol }}://{{ domain }}/account/reset-confirm?uid={{ uid }}&token={{ token }}
+
+Link wygasa za godzinę.

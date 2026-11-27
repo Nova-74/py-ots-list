@@ -1,0 +1,308 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { App } from "../src/app"
+import { AccountPage } from "../src/account"
+import { errorKey, translator } from "../src/i18n"
+import ThemeSelector from "../src/components/ui/theme-selector"
+import type { Server, Session } from "../src/api"
+
+const server: Server = {
+  id: 42, host: "atlas.example", port: 7171, name: "Atlas Fixture", status: "online", pvp: "open",
+  players: 12, maximum: 200, peak: 34, uptime: 98.1, client: "15.25", country: "PL",
+  engine: "Canary", description: "Fixture world", website: "https://atlas.example", experience: "3",
+  checkedAt: "2026-11-27T10:00:00Z", createdAt: "2026-11-20T10:00:00Z",
+}
+const bare: Server = {
+  ...server, id: 43, host: "2001:4860::8888", name: "Bare Fixture", status: "offline",
+  country: "", pvp: "", players: null, maximum: 0, engine: "", client: "", website: "", description: "", experience: "",
+}
+const empty = { items: [], page: 1, pages: 1, summary: { servers: 0, online: 0, players: 0, checkedAt: null }, countries: [], clients: [] }
+const many = { ...empty, items: [server, bare], pages: 2, summary: { ...empty.summary, servers: 2, online: 1, players: 12 }, countries: ["PL"], clients: ["15.25"] }
+const guest = { email: null, csrf: "initial" }
+const member = { email: "test@example.com", csrf: "changed" }
+let session: Session = guest
+let routes: Record<string, unknown>
+const fail = (error?: string) => ({ error, fail: true })
+const fetcher = vi.fn()
+
+beforeEach(() => {
+  session = guest
+  routes = {}
+  fetcher.mockReset()
+  fetcher.mockImplementation(async (path: string, config?: RequestInit) => {
+    const url = new URL(path, "http://localhost")
+    const route = config?.method ? config.method + " " + url.pathname : url.pathname
+    let data = routes[route + url.search] ?? routes[route]
+    if (data === undefined) {
+      if (route === "/api/session") data = session
+      else if (route === "/api/servers") data = empty
+      else data = fail("not_found")
+    }
+    const body = data as {fail?: boolean}
+    return { ok: !body.fail, json: async () => data }
+  })
+  vi.stubGlobal("fetch", fetcher)
+})
+
+function visit(url = "/") {
+  return render(<MemoryRouter initialEntries={[url]}><App /></MemoryRouter>)
+}
+
+function click(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }))
+}
+
+function fill(name: string, value: string) {
+  fireEvent.change(screen.getByLabelText(name), { target: { value } })
+}
+
+describe("directory and preferences", () => {
+  it("loads, handles an empty directory and persists light mode and Polish", async () => {
+    visit()
+    expect(screen.getByText("Loading…")).toBeInTheDocument()
+    await screen.findByText("No listings yet")
+    expect(screen.getByRole("heading", { name: "Open Tibia servers" })).toBeVisible()
+    click("Preferences")
+    fireEvent.click(screen.getByRole("radio", { name: "Light" }))
+    expect(localStorage.getItem("ots-list.theme")).toBe("light")
+    fill("Language", "pl")
+    expect(document.documentElement.lang).toBe("pl")
+    expect(localStorage.getItem("ots-list.locale")).toBe("pl")
+    expect(screen.getByRole("heading", { name: "Serwery Open Tibia" })).toBeVisible()
+  })
+
+  it("renders the paginated directory, changes search and filters, and clears them", async () => {
+    routes["/api/servers"] = many
+    routes["/api/servers?page=2"] = { ...many, page: 2 }
+    routes["/api/servers?q=Missing&country=PL&pvp=open&client=15.25&status=online&sort=uptime"] = empty
+    visit()
+    await screen.findByRole("link", { name: server.name })
+    expect(screen.getByText("[2001:4860::8888]:7171")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled()
+    click("Next")
+    await screen.findByText("Page 2 / 2")
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
+    click("Previous")
+    await screen.findByText("Page 1 / 2")
+    fill("Search servers", "Missing")
+    fill("Country", "PL")
+    fill("PvP type", "open")
+    fill("Client version", "15.25")
+    fill("Status", "online")
+    fill("Sort by", "uptime")
+    click("Search")
+    await screen.findByText("Change the search or clear the filters.")
+    click("Clear filters")
+    await screen.findByText(server.name)
+    fill("Search servers", "Atlas")
+    click("Search")
+    await screen.findByText(server.name)
+  })
+
+  it("reports a failed query and can retry", async () => {
+    routes["/api/servers"] = fail()
+    visit()
+    await screen.findByText("Could not complete the request.")
+    routes["/api/servers"] = many
+    click("Try again")
+    await screen.findByText(server.name)
+    expect(errorKey("unexpected")).toBe("failed")
+  })
+
+  it("loads a stored locale and theme", async () => {
+    localStorage.setItem("ots-list.theme", "light")
+    localStorage.setItem("ots-list.locale", "pl")
+    visit()
+    await screen.findByText("Brak wpisów")
+    click("Ustawienia")
+    expect(screen.getByRole("radio", { name: "Jasny" })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("radio", { name: "Ciemny" }))
+    expect(document.documentElement).toHaveClass("dark")
+  })
+})
+
+describe("server information", () => {
+  it("loads the detail chart and changes its range", async () => {
+    routes["/api/servers/42"] = server
+    routes["/api/servers/42/history"] = { interval: 300, points: [
+      { at: 1796522300000, players: 12 }, { at: 1796522600000, players: null }, { at: 1796522900000, players: 20 },
+    ] }
+    routes["/api/servers/42/history?range=7d"] = { interval: 3600, points: [{ at: 0, players: null }] }
+    visit("/servers/42")
+    await screen.findByRole("heading", { name: server.name })
+    expect(screen.getByRole("link", { name: "Website" })).toHaveAttribute("href", server.website)
+    await screen.findByText(/Successful samples: 2/)
+    click("7d")
+    await screen.findByText("No successful checks in this period.")
+    expect(screen.getByText("Hourly peaks")).toBeVisible()
+  })
+
+  it("shows unavailable optional information", async () => {
+    routes["/api/servers/43"] = bare
+    routes["/api/servers/43/history"] = { interval: 300, points: [] }
+    visit("/servers/43")
+    await screen.findByText("— / ∞")
+    expect(screen.queryByRole("link", { name: "Website" })).not.toBeInTheDocument()
+  })
+
+  it.each([true, false])("displays statistics with groups populated=%s", async (populated) => {
+    routes["/api/statistics"] = {
+      summary: many.summary,
+      country: populated ? [{ country: "PL", servers: 3, players: 42 }] : [],
+      engine: populated ? [{ engine: "Canary", servers: 3, players: 42 }] : [],
+    }
+    visit("/statistics")
+    await screen.findByRole("heading", { name: "Servers by engine" })
+    if (populated) expect(screen.getByText("Canary")).toBeVisible()
+    else expect(screen.getAllByText("No servers found")).toHaveLength(2)
+  })
+
+  it("covers unknown routes and actions", () => {
+    const page = visit("/missing")
+    expect(screen.getByText("Page not found.")).toBeVisible()
+    page.unmount()
+    visit("/account/unknown")
+    expect(screen.getByText("Page not found.")).toBeVisible()
+  })
+
+  it("handles an action route without its parameter", () => {
+    render(<MemoryRouter><Routes><Route index element={<AccountPage t={translator("en")} locale="en"
+      onSession={vi.fn()} resetSession={vi.fn()} />} /></Routes></MemoryRouter>)
+    expect(screen.getByText("Page not found.")).toBeVisible()
+  })
+})
+
+describe("accounts and submissions", () => {
+  it("shows loading and recovers from a session error", async () => {
+    routes["/api/session"] = fail("csrf")
+    visit("/account/add")
+    expect(screen.getByText("Loading…")).toBeVisible()
+    await screen.findByText("Could not complete the request.")
+    routes["/api/session"] = guest
+    click("Try again")
+    await screen.findByText("Sign in to continue.")
+  })
+
+  it("signs in from the add flow then signs out, handling an error first", async () => {
+    routes["POST /api/account/sign-in"] = member
+    routes["POST /api/account/sign-out"] = fail()
+    visit("/account/add")
+    const gate = await screen.findByText("Sign in to continue.")
+    fireEvent.click(within(gate.parentElement!).getByRole("link", { name: "Sign in" }))
+    fill("Email", "test@example.com")
+    fill("Password", "password")
+    click("Sign in")
+    await screen.findByText(/Use the public TFS or Canary/)
+    expect(screen.getByLabelText("Status port")).toHaveValue(7171)
+    click("Sign out")
+    await screen.findByRole("alert")
+    routes["POST /api/account/sign-out"] = guest
+    click("Sign out")
+    await screen.findByRole("heading", { name: "Open Tibia servers" })
+  })
+
+  it("registers and passes the rotated CSRF token", async () => {
+    routes["POST /api/account/sign-up"] = member
+    visit("/account/sign-up")
+    await screen.findByLabelText("Email")
+    fill("Email", "test@example.com")
+    fill("Password", "password fixture 2026")
+    click("Create account")
+    await screen.findByRole("link", { name: "My listings" })
+    const signUp = fetcher.mock.calls.find(([path]) => path === "/api/account/sign-up")
+    expect(signUp?.[1].headers["X-CSRFToken"]).toBe("initial")
+  })
+
+  it("rejects a failed submission and opens a successfully verified listing", async () => {
+    session = member
+    routes["POST /api/servers/submit"] = fail("unreachable")
+    routes["/api/servers/42"] = server
+    visit("/account/add")
+    await screen.findByLabelText("Status host")
+    fill("Status host", "atlas.example")
+    fill("Status port", "24151")
+    click("Check and publish")
+    await screen.findByRole("alert")
+    routes["POST /api/servers/submit"] = server
+    click("Check and publish")
+    await screen.findByRole("heading", { name: server.name })
+    const request = fetcher.mock.calls.find(([path]) => path === "/api/servers/submit")
+    expect(JSON.parse(request?.[1].body).port).toBe(24151)
+  })
+
+  it("requests a reset and confirms a new password", async () => {
+    routes["POST /api/account/reset"] = { ok: true }
+    routes["POST /api/account/reset/confirm"] = { ok: true }
+    const page = visit("/account/reset")
+    await screen.findByLabelText("Email")
+    fill("Email", "test@example.com")
+    click("Send reset link")
+    await screen.findByText("If the email is registered, check your inbox for a reset link.")
+    page.unmount()
+    visit("/account/reset-confirm?uid=sample&token=code")
+    await screen.findByLabelText("New password")
+    fill("New password", "fixture password new")
+    click("Set new password")
+    await screen.findByText("Password changed.")
+    const reset = fetcher.mock.calls.find(([route]) => route.endsWith("reset/confirm"))
+    expect(JSON.parse(reset?.[1].body)).toMatchObject({ uid: "sample", token: "code" })
+  })
+
+  it("edits, confirms, and withdraws a listing", async () => {
+    session = member
+    routes["/api/servers/mine"] = { items: [server] }
+    routes["PATCH /api/servers/42/manage"] = fail("invalid_input")
+    routes["DELETE /api/servers/42/manage"] = { ok: true }
+    visit("/account/listings")
+    await screen.findByText(server.name)
+    expect(screen.getByLabelText("Description")).toHaveValue(server.description)
+    click("Save changes")
+    await screen.findByRole("alert")
+    routes["PATCH /api/servers/42/manage"] = server
+    click("Save changes")
+    await screen.findByText("Changes saved.")
+    click("Withdraw listing")
+    expect(screen.getByText("Withdraw this listing from the public directory?")).toBeVisible()
+    routes["/api/servers/mine"] = { items: [] }
+    fireEvent.click(screen.getAllByRole("button", { name: "Withdraw listing" })[1])
+    await screen.findByText("You have no active listings.")
+  })
+})
+
+describe("theme primitive", () => {
+  it("supports uncontrolled, disabled, and empty selections and keyboard navigation", () => {
+    const onChange = vi.fn()
+    const view = render(<ThemeSelector onChange={onChange} defaultValue="light" />)
+    const light = screen.getByRole("radio", { name: "Light" })
+    const dark = screen.getByRole("radio", { name: "Dark" })
+    expect(light).toHaveAttribute("aria-checked", "true")
+    fireEvent.keyDown(light, { key: "ArrowRight" })
+    expect(dark).toHaveFocus()
+    expect(onChange).toHaveBeenLastCalledWith("dark")
+    fireEvent.keyDown(dark, { key: "End" })
+    fireEvent.keyDown(light, { key: "Home" })
+    fireEvent.keyDown(dark, { key: "Escape" })
+    fireEvent.click(dark)
+    expect(onChange).toHaveBeenCalledTimes(3)
+    view.rerender(<ThemeSelector value={null} disabled labels={false} />)
+    expect(dark).toBeDisabled()
+    expect(dark).toHaveAttribute("tabindex", "0")
+    view.rerender(<ThemeSelector value={null} />)
+    fireEvent.click(light)
+    expect(light).toHaveAttribute("aria-checked", "false")
+    view.rerender(<ThemeSelector themes={[]} />)
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+  })
+
+  it("ignores errors from an obsolete request", async () => {
+    let reject!: (reason: Error) => void
+    fetcher.mockImplementation((url) => url === "/api/servers?"
+      ? new Promise((_resolve, deny) => { reject = deny })
+      : Promise.resolve({ ok: true, json: async () => guest }))
+    const view = visit()
+    view.unmount()
+    await act(async () => { reject(new Error("obsolete")) })
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+})

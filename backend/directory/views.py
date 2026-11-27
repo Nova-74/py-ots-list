@@ -1,0 +1,398 @@
+import ipaddress
+import json
+import logging
+import re
+from datetime import timedelta
+from functools import wraps
+from pathlib import Path
+
+from asgiref.sync import async_to_sync
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.forms import PasswordResetForm
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.db.models import Count, ExpressionWrapper, F, FloatField, Max, Q, Sum
+from django.db.models.functions import TruncHour
+from django.http import HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
+from django.utils.timezone import now
+from django.views.decorators.http import require_safe
+
+from .models import Account, Sample, Server
+from .services import PVP_TYPES, STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
+from .status import StatusError, normalize_host, probe
+
+logger = logging.getLogger(__name__)
+PAGE_SIZE = 50
+SORT = {
+    "players": ("-active_players", "id"),
+    "uptime": ("-uptime_ratio", "id"),
+    "newest": ("-created_at", "id"),
+}
+RANGES = {"24h": 1, "7d": 7, "30d": 30}
+
+
+def api(*methods, account=False):
+    def decorate(view):
+        @wraps(view)
+        def handler(request, *args, **kwargs):
+            try:
+                if request.method not in methods:
+                    return JsonResponse(
+                        {"error": "method"}, status=405, headers={"Allow": ", ".join(methods)}
+                    )
+                if account and not request.user.is_authenticated:
+                    raise ApiError("sign_in_required", 401)
+                return view(request, *args, **kwargs)
+            except ApiError as error:
+                return JsonResponse({"error": error.code}, status=error.status)
+
+        return handler
+
+    return decorate
+
+
+def csrf_failure(request, reason=""):
+    return JsonResponse({"error": "csrf"}, status=403)
+
+
+def body(request):
+    if request.content_type != "application/json":
+        raise ApiError("invalid_input", 415)
+    try:
+        data = json.loads(request.body)
+    except (ValueError, UnicodeError) as error:
+        raise ApiError("invalid_input") from error
+    if not isinstance(data, dict):
+        raise ApiError("invalid_input")
+    return data
+
+
+def string(data, key, limit, default=""):
+    value = data.get(key, default)
+    if not isinstance(value, str) or len(value) > limit:
+        raise ApiError("invalid_input")
+    return value
+
+
+def credentials(data):
+    email = string(data, "email", 254).strip().lower()
+    password = string(data, "password", 128)
+    try:
+        validate_email(email)
+    except ValidationError as error:
+        raise ApiError("invalid_email") from error
+    return email, password
+
+
+def validate_new_password(password, account):
+    try:
+        validate_password(password, account)
+    except ValidationError as error:
+        raise ApiError("weak_password") from error
+
+
+def ip(request):
+    # The ingress must sanitize headers. Direct deployments deliberately use the socket peer.
+    peer = request.META.get("REMOTE_ADDR", "")
+    if peer and peer == settings.TRUSTED_PROXY:
+        try:
+            return str(ipaddress.ip_address(request.headers.get("X-Real-IP", "")))
+        except ValueError:
+            pass
+    return peer
+
+
+@api("GET")
+def session(request):
+    email = request.user.email if request.user.is_authenticated else None
+    return JsonResponse({"email": email, "csrf": get_token(request)})
+
+
+@api("POST")
+def sign_up(request):
+    charge((f"signup:{ip(request)}", 3600, 10))
+    email, password = credentials(body(request))
+    validate_new_password(password, Account(email=email))
+    try:
+        with transaction.atomic():
+            account = Account.objects.create_user(email=email, password=password)
+    except IntegrityError as error:
+        raise ApiError("account_exists", 409) from error
+    login(request, account)
+    return JsonResponse({"email": account.email, "csrf": get_token(request)}, status=201)
+
+
+@api("POST")
+def sign_in(request):
+    email, password = credentials(body(request))
+    charge((f"login:{ip(request)}", 900, 30), (f"login:{ip(request)}:{email}", 900, 8))
+    account = authenticate(request, email=email, password=password)
+    if account is None:
+        raise ApiError("invalid_credentials", 401)
+    login(request, account)
+    return JsonResponse({"email": account.email, "csrf": get_token(request)})
+
+
+@api("POST")
+def sign_out(request):
+    logout(request)
+    return JsonResponse({"email": None, "csrf": get_token(request)})
+
+
+@api("POST")
+def reset_request(request):
+    data = body(request)
+    email, _ = credentials({"email": string(data, "email", 254)})
+    charge((f"reset:{ip(request)}", 3600, 10), (f"reset-account:{email}", 3600, 3))
+    form = PasswordResetForm({"email": email})
+    form.is_valid()
+    language = request.headers.get("Accept-Language", "en")
+    locale = "pl" if language.startswith("pl") else "en"
+    try:
+        form.save(
+            domain_override=settings.PUBLIC_URL.split("://", 1)[1],
+            use_https=settings.PUBLIC_URL.startswith("https://"),
+            email_template_name=f"directory/reset_{locale}.txt",
+            subject_template_name=f"directory/subject_{locale}.txt",
+        )
+    except OSError:
+        logger.exception("Could not send password reset")
+    return JsonResponse({"ok": True})
+
+
+@api("POST")
+def reset_confirm(request):
+    charge((f"reset-confirm:{ip(request)}", 900, 20))
+    data = body(request)
+    try:
+        account = Account.objects.get(pk=force_str(urlsafe_base64_decode(string(data, "uid", 32))))
+    except (Account.DoesNotExist, ValueError, ValidationError, OverflowError) as error:
+        raise ApiError("invalid_reset") from error
+    if not default_token_generator.check_token(account, string(data, "token", 128)):
+        raise ApiError("invalid_reset")
+    password = string(data, "password", 128)
+    validate_new_password(password, account)
+    previous_password = account.password
+    account.set_password(password)
+    updated = Account.objects.filter(pk=account.pk, password=previous_password).update(
+        password=account.password
+    )
+    if not updated:
+        raise ApiError("invalid_reset")
+    return JsonResponse({"ok": True})
+
+
+def public_servers():
+    return Server.objects.filter(hidden=False, blocked=False)
+
+
+def options(queryset, field):
+    return list(queryset.exclude(**{field: ""}).order_by(field).values_list(field, flat=True).distinct())
+
+
+def totals_for(queryset, online):
+    totals = queryset.aggregate(
+        servers=Count("id"),
+        live_count=Count("id", filter=online),
+        player_count=Sum("players", filter=online, default=0),
+        checkedAt=Max("last_checked"),
+    )
+    return {
+        "servers": totals["servers"],
+        "online": totals["live_count"],
+        "players": totals["player_count"],
+        "checkedAt": totals["checkedAt"],
+    }
+
+
+def fresh(current_time):
+    return Q(online=True, last_checked__gte=current_time - STALE_AFTER)
+
+
+@api("GET")
+def directory(request):
+    current_time = now()
+    base = public_servers()
+    online = fresh(current_time)
+    rows = base.annotate(
+        active_players=Sum("players", filter=online, default=-1),
+        uptime_ratio=ExpressionWrapper(F("successful_checks") * 1.0 / F("total_checks"), FloatField()),
+    )
+    query = request.GET.get("q", "").strip()[:120]
+    if query:
+        rows = rows.filter(Q(name__icontains=query) | Q(host__icontains=query))
+    for field in ("country", "pvp", "client"):
+        value = request.GET.get(field, "")[:32]
+        if value:
+            rows = rows.filter(**{field: value})
+    status = request.GET.get("status")
+    if status == "online":
+        rows = rows.filter(online)
+    if status == "offline":
+        rows = rows.filter(online=False, last_checked__gte=current_time - STALE_AFTER)
+    if status == "stale":
+        rows = rows.filter(last_checked__lt=current_time - STALE_AFTER)
+    order = SORT.get(request.GET.get("sort"), SORT["players"])
+    pages = max(1, (rows.count() + PAGE_SIZE - 1) // PAGE_SIZE)
+    page_input = request.GET.get("page", "")
+    page = min(pages, max(1, int(page_input))) if re.fullmatch(r"[0-9]{1,8}", page_input) else 1
+    start = (page - 1) * PAGE_SIZE
+    summary = totals_for(base, online)
+    return JsonResponse(
+        {
+            "items": [
+                serialize(row, current_time) for row in rows.order_by(*order)[start : start + PAGE_SIZE]
+            ],
+            "page": page,
+            "pages": pages,
+            "summary": summary,
+            "countries": options(base, "country"),
+            "clients": options(base, "client"),
+        }
+    )
+
+
+@api("GET")
+def detail(request, server_id):
+    server = get_object_or_404(public_servers(), pk=server_id)
+    return JsonResponse(serialize(server, now()))
+
+
+@api("GET")
+def history(request, server_id):
+    get_object_or_404(public_servers(), pk=server_id)
+    period = request.GET.get("range", "24h")
+    if period not in RANGES:
+        raise ApiError("invalid_range")
+    current_time = now()
+    start = current_time - timedelta(days=RANGES[period])
+    samples = Sample.objects.filter(server_id=server_id, at__gte=start)
+    interval = 300 if period == "24h" else 3600
+    if period != "24h":
+        samples = (
+            samples.annotate(hour=TruncHour("at"))
+            .values("hour")
+            .annotate(peak_players=Max("players"))
+            .order_by("hour")
+            .values_list("hour", "peak_players")
+        )
+    else:
+        samples = samples.order_by("at").values_list("at", "players")
+    buckets = {}
+    for stamp, players in samples:
+        bucket = int(stamp.timestamp()) // interval * interval
+        previous = buckets.get(bucket)
+        if previous is None or (players is not None and players > previous):
+            buckets[bucket] = players
+    start_bucket = int(start.timestamp()) // interval * interval
+    end_bucket = int(current_time.timestamp()) // interval * interval
+    return JsonResponse(
+        {
+            "points": [
+                {"at": stamp * 1000, "players": buckets.get(stamp)}
+                for stamp in range(start_bucket, end_bucket + 1, interval)
+            ],
+            "interval": interval,
+        }
+    )
+
+
+@api("GET")
+def statistics(request):
+    base = public_servers()
+    online = fresh(now())
+    totals = totals_for(base, online)
+    groups = {}
+    for field in ("country", "engine"):
+        groups[field] = list(
+            base.exclude(**{field: ""})
+            .values(field)
+            .annotate(
+                servers=Count("id"),
+                players=Sum("players", filter=online, default=0),
+            )
+            .order_by("-servers", field)[:20]
+        )
+    return JsonResponse({"summary": totals, **groups})
+
+
+def listing_fields(data):
+    description = string(data, "description", 2000).strip()
+    pvp = string(data, "pvp", 12)
+    if pvp and pvp not in PVP_TYPES:
+        raise ApiError("invalid_input")
+    return description, pvp
+
+
+@api("POST", account=True)
+def submit(request):
+    data = body(request)
+    port = data.get("port", 7171)
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise ApiError("invalid_endpoint")
+    description, pvp = listing_fields(data)
+    try:
+        host = normalize_host(string(data, "host", 253))
+        if Server.objects.filter(host=host, port=port).exists():
+            raise ApiError("already_listed", 409)
+        charge(
+            (f"submit-user:{request.user.pk}", 3600, 10),
+            (f"submit-ip:{ip(request)}", 3600, 20),
+            ("submissions", 60, 30),
+        )
+        result = async_to_sync(probe)(host, port, allow_destination)
+    except StatusError as error:
+        raise ApiError(str(error), 422) from error
+    checked_at = now()
+    server = publish(request.user, host, port, description, pvp, result, checked_at)
+    return JsonResponse(serialize(server, checked_at), status=201)
+
+
+@api("GET", account=True)
+def mine(request):
+    listings = public_servers().filter(submitted_by=request.user).order_by("-created_at")
+    current_time = now()
+    return JsonResponse({"items": [serialize(row, current_time) for row in listings]})
+
+
+@api("PATCH", "DELETE", account=True)
+def manage(request, server_id):
+    user_listings = public_servers().filter(submitted_by=request.user)
+    server = get_object_or_404(user_listings, pk=server_id)
+    if request.method == "DELETE":
+        user_listings.filter(pk=server.pk).delete()
+        return JsonResponse({"ok": True})
+    description, pvp = listing_fields(body(request))
+    user_listings.filter(pk=server.pk).update(description=description, pvp=pvp)
+    server.description, server.pvp = description, pvp
+    return JsonResponse(serialize(server, now()))
+
+
+@require_safe
+def health(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return JsonResponse({"ok": False}, status=503)
+    return JsonResponse({"ok": True})
+
+
+@require_safe
+def shell(request, **kwargs):
+    return HttpResponse(
+        Path(settings.WHITENOISE_ROOT, "index.html").read_text(encoding="utf-8"),
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+def missing(request, exception):
+    return JsonResponse({"error": "not_found"}, status=404)

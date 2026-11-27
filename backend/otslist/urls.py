@@ -1,0 +1,27 @@
+from django.urls import path
+
+from directory import views
+from directory.admin import site
+
+urlpatterns = [
+    path("admin/", site.urls),
+    path("healthz", views.health),
+    path("api/session", views.session),
+    path("api/account/sign-up", views.sign_up),
+    path("api/account/sign-in", views.sign_in),
+    path("api/account/sign-out", views.sign_out),
+    path("api/account/reset", views.reset_request),
+    path("api/account/reset/confirm", views.reset_confirm),
+    path("api/servers", views.directory),
+    path("api/servers/submit", views.submit),
+    path("api/servers/mine", views.mine),
+    path("api/servers/<int:server_id>", views.detail),
+    path("api/servers/<int:server_id>/history", views.history),
+    path("api/servers/<int:server_id>/manage", views.manage),
+    path("api/statistics", views.statistics),
+    path("", views.shell),
+    path("statistics", views.shell),
+    path("servers/<int:server_id>", views.shell),
+    path("account/<slug:action>", views.shell),
+]
+handler404 = views.missing

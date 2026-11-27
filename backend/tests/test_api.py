@@ -1,0 +1,356 @@
+import importlib
+import ipaddress
+import json
+from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.management import call_command
+from django.db import DatabaseError, IntegrityError
+from django.test import Client, RequestFactory, override_settings
+from django.utils.timezone import now
+
+from directory import services, status, views
+from directory.admin import site
+from directory.models import RateWindow, Sample, Server
+
+PASSWORD = "test-Successful-Passphrase24"
+RESULT = status.Status("Atlas", "PL", "15.25", "Canary 3.0", "https://server.example", "3", 0, 200, 30)
+pytestmark = pytest.mark.django_db
+
+
+def send(client, path, data, method="post", **kwargs):
+    return getattr(client, method)(path, json.dumps(data), content_type="application/json", **kwargs)
+
+
+def account():
+    return get_user_model().objects.create_user(email="tester@example.com", password=PASSWORD)
+
+
+def add(user, host, stamp=None):
+    return services.publish(user, host, 7171, "Example", "open", RESULT, stamp or now())
+
+
+def test_account_and_csrf():
+    client = Client(enforce_csrf_checks=True)
+    assert client.post("/api/account/sign-up").json() == {"error": "csrf"}
+    token = client.get("/api/session").json()
+    assert token["email"] is None
+    created = send(
+        client,
+        "/api/account/sign-up",
+        {
+            "email": " Tester@example.com ",
+            "password": PASSWORD,
+        },
+        HTTP_X_CSRFTOKEN=token["csrf"],
+    )
+    assert created.status_code == 201
+    assert client.get("/api/session").json()["email"] == "tester@example.com"
+    assert (
+        send(client, "/api/account/sign-out", {}, HTTP_X_CSRFTOKEN=created.json()["csrf"]).json()["email"]
+        is None
+    )
+
+
+def test_auth_validation(client):
+    url = "/api/account/sign-up"
+    assert client.get(url).status_code == 405
+    assert client.post(url, {"email": "test"}).status_code == 415
+    assert client.post(url, "{", content_type="application/json").json()["error"] == "invalid_input"
+    assert send(client, url, []).json()["error"] == "invalid_input"
+    assert send(client, url, {"email": []}).json()["error"] == "invalid_input"
+    assert send(client, url, {"email": "x" * 255}).json()["error"] == "invalid_input"
+    assert send(client, url, {"email": "hi"}).json()["error"] == "invalid_email"
+    assert send(client, url, {"email": "a@example.com", "password": "123"}).json()["error"] == "weak_password"
+    credentials = {"email": "tester@example.com", "password": PASSWORD}
+    account()
+    assert send(client, url, credentials).status_code == 409
+    assert send(client, "/api/account/sign-in", {**credentials, "password": "incorrect"}).status_code == 401
+    assert send(client, "/api/account/sign-in", credentials).json()["email"] == credentials["email"]
+    with pytest.raises(ValueError):
+        get_user_model().objects.create_user("")
+    assert (
+        get_user_model().objects.create_superuser(email="admin@example.com", password=PASSWORD).is_superuser
+    )
+
+
+def test_password_reset(client, monkeypatch):
+    account()
+    url = "/api/account/reset"
+    confirm = "/api/account/reset/confirm"
+    assert send(client, url, {"email": "unknown@example.com"}).json() == {"ok": True}
+    assert not mail.outbox
+    assert send(client, url, {"email": "tester@example.com"}, HTTP_ACCEPT_LANGUAGE="pl").json() == {
+        "ok": True
+    }
+    assert "Zresetuj hasło" in mail.outbox[0].body
+    from urllib.parse import parse_qs, urlsplit
+
+    link = next(line for line in mail.outbox[0].body.splitlines() if line.startswith("http"))
+    values = {key: value[0] for key, value in parse_qs(urlsplit(link).query).items()}
+    assert send(client, confirm, {**values, "uid": "invalid", "password": PASSWORD}).status_code == 400
+    assert send(client, confirm, {**values, "token": "invalid", "password": PASSWORD}).status_code == 400
+    assert send(client, confirm, {**values, "password": "short"}).json()["error"] == "weak_password"
+    assert send(client, confirm, {**values, "password": "Updated-Passphrase-2026!"}).json() == {"ok": True}
+    assert send(client, confirm, {**values, "password": PASSWORD}).status_code == 400
+    monkeypatch.setattr(
+        views.PasswordResetForm, "save", lambda *args, **kwargs: (_ for _ in ()).throw(OSError())
+    )
+    with override_settings(PUBLIC_URL="https://ots.example"):
+        assert send(client, url, {"email": "tester@example.com"}).status_code == 200
+
+
+def test_password_reset_rejects_a_lost_update(client, monkeypatch):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.db.models import QuerySet
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    user = account()
+    data = {
+        "uid": urlsafe_base64_encode(force_bytes(user.pk)),
+        "token": default_token_generator.make_token(user),
+        "password": "Another-fixture-password-2026",
+    }
+    original_update = QuerySet.update
+
+    def skip_racing_write(queryset, **fields):
+        if queryset.model is get_user_model() and "password" in fields:
+            return 0
+        return original_update(queryset, **fields)
+
+    monkeypatch.setattr(QuerySet, "update", skip_racing_write)
+    assert send(client, "/api/account/reset/confirm", data).json()["error"] == "invalid_reset"
+    user.refresh_from_db()
+    assert user.check_password(PASSWORD)
+
+
+def test_limiter_and_proxy():
+    services.charge(("unit", 60, 2))
+    services.charge(("unit", 60, 2))
+    with pytest.raises(services.ApiError, match=None) as error:
+        services.charge(("unit", 60, 2))
+    assert error.value.code == "rate_limited"
+    client = RequestFactory()
+    assert views.ip(client.get("/", REMOTE_ADDR="", HTTP_X_REAL_IP="1.2.3.4")) == ""
+    assert views.ip(client.get("/", HTTP_X_REAL_IP="1.2.3.4")) == "127.0.0.1"
+    with override_settings(TRUSTED_PROXY="127.0.0.1"):
+        assert views.ip(client.get("/", HTTP_X_REAL_IP="1.2.3.4")) == "1.2.3.4"
+        assert views.ip(client.get("/", HTTP_X_REAL_IP="garbage")) == "127.0.0.1"
+    with patch.object(services, "charge") as charge:
+        from asgiref.sync import async_to_sync
+
+        async_to_sync(services.allow_destination)(ipaddress.ip_address("8.8.8.8"), 7171)
+        charge.assert_called_once_with(("destination:8.8.8.8:7171", 60, 1))
+
+
+def test_submit_and_manage(client, monkeypatch):
+    user = account()
+    url = "/api/servers/submit"
+    form = {"host": " Status.example.com ", "description": "Description", "pvp": "open"}
+    assert send(client, url, form).status_code == 401
+    client.force_login(user)
+    for port in ("7171", 22, 65536, True):
+        assert send(client, url, {**form, "port": port}).json()["error"] == "invalid_endpoint"
+    assert send(client, url, {**form, "pvp": "other"}).json()["error"] == "invalid_input"
+    assert send(client, url, {**form, "host": "bad"}).status_code == 422
+    probe = AsyncMock(side_effect=[status.StatusError("unreachable"), RESULT])
+    monkeypatch.setattr(views, "probe", probe)
+    assert send(client, url, form).json()["error"] == "unreachable"
+    assert not Server.objects.exists()
+    published = send(client, url, {**form, "port": 24151})
+    assert published.status_code == 201
+    listing = published.json()
+    assert listing["status"] == "online" and listing["players"] == 0 and listing["uptime"] == 100
+    probe.assert_awaited_with("status.example.com", 24151, views.allow_destination)
+    assert Sample.objects.get().players == 0
+    assert send(client, url, {**form, "port": 24151}).status_code == 409
+    assert client.get("/api/servers/mine").json()["items"] == [listing]
+    manage = f"/api/servers/{listing['id']}/manage"
+    assert send(client, manage, {"description": " New "}, "patch").json()["description"] == "New"
+    other = get_user_model().objects.create_user(email="other@example.com")
+    client.force_login(other)
+    assert send(client, manage, {}, "delete").status_code == 404
+    client.force_login(user)
+    assert send(client, manage, {}, "delete").json() == {"ok": True}
+    assert not Sample.objects.exists()
+    assert client.get(f"/api/servers/{listing['id']}").status_code == 404
+
+
+def test_publish_integrity(client, monkeypatch):
+    user = account()
+    add(user, "duplicate.example")
+    with pytest.raises(services.ApiError) as exc:
+        add(user, "duplicate.example")
+    assert exc.value.code == "already_listed"
+    monkeypatch.setattr(Server.objects, "create", lambda **kwargs: (_ for _ in ()).throw(IntegrityError()))
+    with pytest.raises(IntegrityError):
+        add(user, "other.example")
+
+
+def test_sort_and_history(client):
+    user = account()
+    instant = now()
+    fresh = add(user, "atlas.example")
+    offline = add(user, "offline.example", instant - timedelta(minutes=10))
+    services.record(offline.id, None, instant - timedelta(minutes=1))
+    stale = add(user, "stale.example", instant - timedelta(hours=2))
+    add(user, "hidden.example")
+    Server.objects.filter(host="hidden.example").update(hidden=True)
+    base = "/api/servers"
+    page = client.get(base).json()
+    assert page["summary"]["online"] == 1 and page["summary"]["servers"] == 3
+    assert page["countries"] == ["PL"] and page["clients"] == ["15.25"]
+    assert [item["id"] for item in page["items"]] == [fresh.id, offline.id, stale.id]
+    for state, expected in [("online", fresh), ("offline", offline), ("stale", stale)]:
+        assert client.get(base, {"status": state}).json()["items"][0]["id"] == expected.id
+    query = {
+        "q": "ATLAS.EXAMPLE",
+        "pvp": "open",
+        "country": "PL",
+        "client": "15.25",
+        "sort": "uptime",
+        "page": "999",
+    }
+    assert client.get(base, query).json()["page"] == 1
+    assert len(client.get(base, query).json()["items"]) == 1
+    Server.objects.bulk_create(
+        [
+            Server(
+                submitted_by=user,
+                name=f"Extra {number}",
+                host=f"{number}.example",
+                port=7171,
+                created_at=instant,
+                total_checks=1,
+                last_checked=instant,
+                next_check=instant,
+            )
+            for number in range(55)
+        ]
+    )
+    assert client.get(base, {"sort": "newest", "page": "2"}).json()["page"] == 2
+    assert client.get(f"{base}/{fresh.id}").json()["name"] == "Atlas"
+    history = f"{base}/{fresh.id}/history"
+    assert client.get(history, {"range": "year"}).status_code == 400
+    assert client.get(f"{base}/99991/history").status_code == 404
+    bucket = instant.replace(second=0, microsecond=0) - timedelta(minutes=instant.minute % 5, hours=1)
+    for seconds, players in [(0, 0), (1, 4), (2, 3), (3, None), (300, None)]:
+        Sample.objects.create(server=fresh, at=bucket + timedelta(seconds=seconds), players=players)
+    for period, interval in [("24h", 300), ("7d", 3600), ("30d", 3600)]:
+        data = client.get(history, {"range": period}).json()
+        assert data["interval"] == interval
+        assert {None, 4} <= {point["players"] for point in data["points"]}
+    stats = client.get("/api/statistics").json()
+    assert stats["country"][0]["country"] == "PL" and stats["engine"][0]["engine"] == "Canary 3.0"
+
+
+def test_worker_loss_recovery_and_pruning(transactional_db, monkeypatch):
+    user = account()
+    instant = now()
+    old = add(user, "old.example", instant - timedelta(days=31))
+    errored = add(user, "errored.example", instant - timedelta(minutes=6))
+    limited = add(user, "limited.example", instant - timedelta(minutes=6))
+    healthy = add(user, "healthy.example", instant - timedelta(minutes=6))
+    RateWindow.objects.create(key="expired", expires_at=instant - timedelta(seconds=1))
+    calls = {
+        "old.example": StatusErrorForTest(),
+        "limited.example": services.ApiError("rate_limited"),
+        "healthy.example": RESULT,
+        "errored.example": RuntimeError("transient test error"),
+    }
+
+    async def fake_probe(host, port, guard):
+        result = calls[host]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(services, "probe", fake_probe)
+    call_command("poll_servers", "--once")
+    for server in (old, limited, healthy, errored):
+        server.refresh_from_db()
+    assert old.online is False
+    assert healthy.online and healthy.total_checks == 2
+    assert limited.total_checks == 1 and limited.next_check > instant
+    assert errored.total_checks == 1 and errored.next_check > instant
+    assert not RateWindow.objects.filter(key="expired").exists()
+    assert old.sample_set.get().players is None
+    services.record(old.id, RESULT, instant + timedelta(seconds=1))
+    assert old.sample_set.filter(players=0).exists()
+    services.record(old.id, None, instant)
+    services.record(99991, None, now())
+    assert old.sample_set.count() == 2
+
+
+def StatusErrorForTest():
+    return status.StatusError("unreachable")
+
+
+def test_worker_idle_and_busy_loops(monkeypatch, transactional_db):
+    import asyncio
+
+    from directory.management.commands import poll_servers
+
+    first = add(account(), "old.example", now() - timedelta(days=31))
+    Sample.objects.create(server=first, at=now() - timedelta(days=32), players=1)
+    monkeypatch.setattr(poll_servers, "PRUNE_BATCH_SIZE", 1)
+    monkeypatch.setattr(poll_servers, "poll_due", AsyncMock(side_effect=[0, 1, 0, KeyboardInterrupt]))
+
+    async def check():
+        with pytest.raises(KeyboardInterrupt):
+            await poll_servers.Command().run(False)
+
+    wait = AsyncMock()
+    monkeypatch.setattr(poll_servers.asyncio, "sleep", wait)
+    asyncio.run(check())
+    assert [entry.args for entry in wait.await_args_list] == [(1,), (0.1,), (1,)]
+    assert not Sample.objects.exists()
+
+
+def test_shell_health_missing_and_admin(client, monkeypatch):
+    with TemporaryDirectory(dir=Path.cwd()) as tmp_path:
+        Path(tmp_path, "index.html").write_text("<body>OTS List</body>", encoding="utf8")
+        with override_settings(WHITENOISE_ROOT=str(tmp_path), DEBUG=False):
+            assert "OTS List" in client.get("/").content.decode()
+            assert client.get("/unrecognized").json()["error"] == "not_found"
+    assert client.get("/healthz").status_code == 200
+    monkeypatch.setattr(views.connection, "cursor", lambda: (_ for _ in ()).throw(DatabaseError()))
+    assert views.health(RequestFactory().get("/healthz")).status_code == 503
+    server_admin = site._registry[Server]
+    assert not server_admin.has_add_permission(None) and not server_admin.has_delete_permission(None)
+
+
+def test_admin_login_is_rate_limited(client):
+    assert client.get("/admin/login/").status_code == 200
+    for _ in range(10):
+        assert client.post("/admin/login/", {"username": "x", "password": "y"}).status_code == 200
+    assert client.post("/admin/login/", {"username": "x", "password": "y"}).status_code == 429
+
+
+def test_production_settings_validation(monkeypatch):
+    from otslist import settings
+
+    with monkeypatch.context() as scoped:
+        scoped.setenv("OTS_PRODUCTION", "1")
+        scoped.setenv("OTS_SECRET_KEY", "bad")
+        with pytest.raises(RuntimeError, match="OTS_SECRET_KEY"):
+            importlib.reload(settings)
+    with monkeypatch.context() as scoped:
+        scoped.setenv("OTS_PRODUCTION", "1")
+        scoped.setenv("OTS_SECRET_KEY", "x" * 50)
+        for url in ("", "http://ots.example", "https://ots.example/path"):
+            scoped.setenv("OTS_PUBLIC_URL", url)
+            with pytest.raises(RuntimeError, match="OTS_PUBLIC_URL"):
+                importlib.reload(settings)
+        scoped.setenv("OTS_PUBLIC_URL", "https://ots.example")
+        assert importlib.reload(settings).SESSION_COOKIE_SECURE
+    importlib.reload(settings)
+    from otslist.wsgi import application
+
+    assert callable(application)

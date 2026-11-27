@@ -1,0 +1,26 @@
+services:
+  ots-list:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OTS_PORT:-8080}:8080"
+    env_file:
+      - path: ${OTS_ENV_FILE:-.env}
+        required: false
+    environment:
+      OTS_PORT: ${OTS_PORT:-8080}
+    volumes:
+      - ots-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          supervisorctl -c /app/supervisord.conf status poller >/dev/null &&
+          python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=3)"
+      interval: 5s
+      timeout: 4s
+      start_period: 10s
+      retries: 12
+volumes:
+  ots-data:

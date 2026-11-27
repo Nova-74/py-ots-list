@@ -1,0 +1,50 @@
+import { useEffect, useState } from "react"
+import type { Locale, Pvp } from "./i18n"
+
+export type Session = { email: string | null; csrf: string }
+export type Status = "online" | "offline" | "stale"
+export type Server = {
+  id: number; host: string; port: number; name: string; status: Status; pvp: Pvp | "";
+  players: number | null; maximum: number; peak: number; uptime: number; client: string;
+  country: string; engine: string; website: string; description: string; experience: string;
+  checkedAt: string; createdAt: string;
+}
+export type Summary = { servers: number; online: number; players: number; checkedAt: string | null }
+export type Directory = { items: Server[]; page: number; pages: number; summary: Summary; countries: string[]; clients: string[] }
+export type Stat = { servers: number; players: number }
+export type Statistics = { summary: Summary; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
+export type History = { points: { at: number; players: number | null }[]; interval: number }
+
+export async function request<T>(path: string, options?: RequestInit) {
+  const response = await fetch("/api" + path, options)
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || "failed")
+  return data as T
+}
+
+export function write<T>(path: string, method: string, data: object, csrf: string, locale: Locale) {
+  return request<T>(path, {
+    method,
+    headers: { "Content-Type": "application/json", "X-CSRFToken": csrf, "Accept-Language": locale },
+    body: JSON.stringify(data),
+  })
+}
+
+export type Load<T> = { data?: T; error?: string; retry: () => void }
+export function useResource<T>(path: string): Load<T> {
+  const [version, setVersion] = useState(0)
+  const [result, setResult] = useState<{ path: string; data?: T; error?: string }>()
+  useEffect(() => {
+    const controller = new AbortController()
+    request<T>(path, { signal: controller.signal }).then(
+      (data) => setResult({ path, data }),
+      (error: Error) => { if (!controller.signal.aborted) setResult({ path, error: error.message }) },
+    )
+    return () => controller.abort()
+  }, [path, version])
+  return {
+    data: result?.path === path ? result.data : undefined,
+    error: result?.path === path ? result.error : undefined,
+    retry: () => { setResult(undefined); setVersion(version + 1) },
+  }
+}
