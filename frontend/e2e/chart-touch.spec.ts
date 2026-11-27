@@ -2,17 +2,17 @@ import { expect, test } from "@playwright/test"
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, timezoneId: "UTC" })
 
-test("tap chart points, heatmap cells and client slices to inspect them", async ({ page }) => {
+test("tap chart points, heatmap cells, client slices and version legend rows", async ({ page }) => {
   const points = [12, 24, 36].map((players, index) => ({
     at: Date.UTC(2026, 10, 23, 14 + index), players, online: 3, checked: 4,
   }))
-  const versions = { "value:10.98": 20, "value:15.25": 20 }
+  const versions = { "value:10.98": 19, "value:15.25": 20, "value:7.40": 1 }
   const clientHistory = { series: Object.keys(versions), points: points.map(({ at }) => ({ at, players: versions })) }
   await page.route((url) => url.pathname === "/api/charts", (route) =>
     route.fulfill({ json: { points, drops: [], clientHistory, pvpHistory: { series: [], points: [] } } }))
   await page.route("**/api/charts/popularity", (route) =>
     route.fulfill({ json: {
-      total: 40, client: [{ name: "15.25", players: 20 }, { name: "10.98", players: 20 }],
+      total: 40, client: [{ name: "15.25", players: 20 }, { name: "10.98", players: 19 }, { name: "7.40", players: 1 }],
       pvp: [], worlds: [], otherPlayers: 0,
     } }))
   await page.route("**/api/servers/42", (route) =>
@@ -45,7 +45,7 @@ test("tap chart points, heatmap cells and client slices to inspect them", async 
   const pie = share.locator("svg.recharts-surface")
   const slices = pie.locator(".recharts-pie-sector path")
   const colors = await slices.evaluateAll((paths) => paths.map((path) => getComputedStyle(path).fill))
-  expect(new Set(colors).size).toBe(2)
+  expect(new Set(colors).size).toBe(3)
   const timeline = page.getByRole("region", { name: "Client version share over time" })
   const bands = timeline.locator(".recharts-area-area")
   await expect(bands.nth(0)).toHaveCSS("fill", colors[1])
@@ -55,8 +55,30 @@ test("tap chart points, heatmap cells and client slices to inspect them", async 
   await expect(tooltip.getByText("20 · 50%")).toBeVisible()
   await pie.tap({ position: { x: 77, y: 139 } })
   await expect(tooltip.getByText("10.98", { exact: true })).toBeVisible()
+  const small = share.getByRole("button", { name: /^7\.40 / })
+  await expect(small).toHaveCSS("min-height", "44px")
+  await small.evaluate((button) => window.scrollBy(0, button.getBoundingClientRect().bottom - innerHeight + 10))
+  await small.tap()
+  await expect(small).toHaveAttribute("aria-pressed", "true")
+  await expect(slices.nth(2)).toHaveAttribute("data-selected", "true")
+  await expect(slices.first()).toHaveCSS("fill-opacity", "0.35")
+  await expect(tooltip.getByText("7.40", { exact: true })).toBeVisible()
+  await expect(tooltip.getByText("1 · 2.5%")).toBeVisible()
+  await expect(tooltip).toBeInViewport({ ratio: 1 })
+  const large = share.getByRole("button", { name: /^15\.25 / })
+  await large.tap()
+  await expect(large).toHaveAttribute("aria-pressed", "true")
+  await expect(small).toHaveAttribute("aria-pressed", "false")
+  await expect(tooltip.getByText("20 · 50%")).toBeVisible()
+  await pie.tap({ position: { x: 77, y: 139 } })
+  await expect(tooltip.getByText("10.98", { exact: true })).toBeVisible()
+  await expect(large).toHaveAttribute("aria-pressed", "false")
+  await small.tap()
   await share.getByRole("heading", { name: "Client version share", exact: true }).tap()
   await expect(tooltip).toHaveCount(0)
+  await expect(small).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByRole("heading", { name: "Servers checked" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Highest failed-check share" })).toHaveCount(0)
 
   await page.goto("/servers/42")
   await page.locator(".recharts-line-dot").nth(1).tap()

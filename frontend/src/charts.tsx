@@ -1,11 +1,11 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
-import { ActivityHeatmap, CheckStrip, DivergingChart, RankedBarChart, ShareChart, ShareTimeline, TimeSeriesChart } from "@/components/ui/chart"
-import { Box, Inline, PageHeader, PageSection, Section, Text } from "@/components/ui/layout"
+import { ActivityHeatmap, DivergingChart, RankedBarChart, ShareChart, ShareTimeline, TimeSeriesChart } from "@/components/ui/chart"
+import { Box, PageHeader, PageSection, Section, Text } from "@/components/ui/layout"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { historyRanges, type ActivityPoint, type ChartHistory, type CheckHistory, type DailyMovers, type Load, type DiscordHistory, type HistoryRange, type Popularity, type Reliability, type ShareHistory, useResource } from "./api"
+import { historyRanges, type ActivityPoint, type ChartHistory, type DailyMovers, type Load, type DiscordHistory, type HistoryRange, type Popularity, type ShareHistory, useResource } from "./api"
 import { pvpTypes, type Pvp } from "./i18n"
 import { Loaded, type Ui } from "./shared"
 
@@ -59,7 +59,6 @@ export default function ChartsPage({ t, locale }: Ui) {
       </PageSection>
       <PageSection id="reliability" title={t("reliability")}>
         <Loaded load={timeline} t={t}>{({ points }) => <ResponseHistory points={points} format={format} t={t} />}</Loaded>
-        <ReliabilityPanel range={range} format={format} t={t} />
       </PageSection>
       <PageSection id="popularity" title={t("popularity")} description={<Text>{t("nowData")}</Text>}>
         <Loaded load={popularity} t={t}>{(data) => <PlayerPopularity data={data} clientColors={clientColors} format={format} t={t} />}</Loaded>
@@ -136,31 +135,6 @@ function ResponseHistory({ points, format, t }: { points: ActivityPoint[]; forma
         label={format.date} tickLabel={format.tick} seriesName={t("checkedServers")} showDots={observed.length <= 12} />
     </PageSection>
   </Box>
-}
-
-function ReliabilityPanel({ range, format, t }: { range: HistoryRange; format: ChartFormat; t: Ui["t"] }) {
-  const [open, setOpen] = useState<number>()
-  const load = useResource<Reliability>(`/charts/reliability?range=${range}`)
-  return <PageSection level={3} title={t("observedFailures")}>
-    <Loaded load={load} t={t}>{({ items }) => items.length ? <Box className="check-rows">
-      {items.map(({ server_id, name, attempts, failures }) => <Box key={server_id}>
-        <Button type="button" variant="ghost" className="check-toggle" aria-expanded={open === server_id}
-          onClick={() => setOpen(open === server_id ? undefined : server_id)}>
-          <Inline>{name}</Inline><Inline className="number">{format.percent(failures / attempts)} · {failures}/{attempts} {t("failedChecks")}</Inline>
-        </Button>
-        {open === server_id && <ServerChecks id={server_id} range={range} format={format} t={t} />}
-      </Box>)}
-    </Box> : <Text className="chart-summary">{t("failuresEmpty")}</Text>}</Loaded>
-  </PageSection>
-}
-
-function ServerChecks({ id, range, format, t }: { id: number; range: HistoryRange; format: ChartFormat; t: Ui["t"] }) {
-  const load = useResource<CheckHistory>(`/charts/checks/${id}?range=${range}`)
-  const states = [t("checkSuccess"), t("checkFailure"), t("checkMissing")] as const
-  return <Loaded load={load} t={t}>{({ points }) => <>
-    <CheckStrip label={t("reliability")} date={format.date} points={points} states={states} />
-    <Box className="check-legend">{states.map((name, index) => <Text key={name} data-check={index}>{name}</Text>)}</Box>
-  </>}</Loaded>
 }
 
 function PlayerPopularity({ data, clientColors, format, t }: { data: Popularity; clientColors: Map<string, string>; format: ChartFormat; t: Ui["t"] }) {

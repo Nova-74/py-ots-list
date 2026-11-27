@@ -26,9 +26,9 @@ function ChartTooltipContent({ title, rows, announce }: { title: string; rows: [
 
 function useChartPointer() {
   const element = useRef<HTMLDivElement>(null)
-  const [mode, setMode] = useState<"hover" | "tap" | "dismissed">("hover")
+  const [mode, setMode] = useState<"hover" | "tap" | "legend" | "dismissed">("hover")
   useEffect(() => {
-    if (mode !== "tap") return
+    if (mode !== "tap" && mode !== "legend") return
     const chart = element.current!
     const dismissOutside = (event: globalThis.PointerEvent) => {
       if (!chart.contains(event.target as Node)) setMode("dismissed")
@@ -47,6 +47,7 @@ function useChartPointer() {
       onKeyDownCapture: () => setMode("hover"),
     },
     mode,
+    setMode,
   }
 }
 
@@ -55,7 +56,7 @@ function ChartTooltip({ date = String, format = String, itemLabel, mode }: {
   mode: ReturnType<typeof useChartPointer>["mode"]
 }) {
   return <Tooltip cursor={{ stroke: "var(--border)" }} wrapperStyle={{ zIndex: 1 }} isAnimationActive={false}
-    trigger={mode === "tap" ? "click" : "hover"} active={mode === "dismissed" ? false : undefined}
+    trigger={mode === "tap" ? "click" : "hover"} active={mode === "dismissed" || mode === "legend" ? false : undefined}
     content={({ active, label, payload, accessibilityLayer }) =>
     active && payload.length > 0 ? <ChartTooltipContent title={itemLabel ? String(payload[0].name) : date(label)}
       rows={payload.map(({ name, value }) => [itemLabel ?? String(name), format(Number(value))])} announce={accessibilityLayer} /> : null
@@ -97,23 +98,49 @@ export function RankedBarChart({ label, rows, max, format, tone }: {
 export function ShareChart({ label, playersLabel, rows, total, count, share }: {
   label: string; playersLabel: string; rows: (ChartRow & { color: string })[]; total: number; count: (value: number) => string; share: (value: number) => string
 }) {
-  const { container, mode } = useChartPointer()
-  const slices = rows.map((row) => ({ ...row, fill: row.color }))
+  const { container: { ref, ...pointer }, mode, setMode } = useChartPointer()
+  const [selectedId, select] = useState<ChartRow["id"]>()
+  const selected = mode === "legend" ? rows.find(({ id }) => id === selectedId) : undefined
+  const slices = rows.map((row) => ({
+    ...row, fill: row.color, fillOpacity: selected && row !== selected ? 0.35 : 1,
+    "data-selected": row === selected,
+  }))
+  const format = (value: number) => `${count(value)} · ${share(value)}`
 
-  return <div className="share-chart" data-slot="share-chart">
-    <div className="share-ring" aria-hidden="true" {...container}>
-      <PieChart width={154} height={154} accessibilityLayer={false}>
-        <Pie data={slices} dataKey="value" nameKey="name" innerRadius={53} outerRadius={73}
-          stroke="var(--background)" strokeWidth={2} isAnimationActive={false} />
-        <ChartTooltip mode={mode} itemLabel={playersLabel} format={(value) => `${count(value)} · ${share(value)}`} />
-      </PieChart>
-      <span className="number">{count(total)}</span>
-    </div>
+  return <div ref={ref} className="share-chart" data-slot="share-chart" onKeyDown={(event) => {
+    if (event.key === "Escape") setMode("dismissed")
+  }}>
+    <HoverTooltip.Provider disableHoverableContent>
+      <HoverTooltip.Root open={Boolean(selected)}>
+        <HoverTooltip.Trigger asChild>
+          <div className="share-ring" aria-hidden="true" {...pointer}>
+            <PieChart width={154} height={154} accessibilityLayer={false}>
+              <Pie data={slices} dataKey="value" nameKey="name" innerRadius={53}
+                outerRadius={(slice) => slice["data-selected"] ? 76 : 73}
+                stroke="var(--background)" strokeWidth={2} isAnimationActive={false} />
+              <ChartTooltip mode={mode} itemLabel={playersLabel} format={format} />
+            </PieChart>
+            <span className="number">{count(total)}</span>
+          </div>
+        </HoverTooltip.Trigger>
+        {selected && <HoverTooltip.Portal>
+          <HoverTooltip.Content side="top" sideOffset={6} collisionPadding={12} className="chart-tooltip-popover share-ring-tooltip"
+            aria-label={`${selected.name} · ${playersLabel} ${format(selected.value)}`}>
+            <ChartTooltipContent title={selected.name} rows={[[playersLabel, format(selected.value)]]} announce />
+          </HoverTooltip.Content>
+        </HoverTooltip.Portal>}
+      </HoverTooltip.Root>
+    </HoverTooltip.Provider>
     <div className="share-legend" role="list" aria-label={label}>
-      {slices.map(({ id, name, value, fill }) => <div key={id} className="share-row" role="listitem">
-        <div className="share-name"><span aria-hidden="true" style={{ background: fill }} /><span>{name}</span></div>
-        <span className="number">{count(value)}</span>
-        <span className="share-percent number">{share(value)}</span>
+      {slices.map(({ id, name, value, fill, "data-selected": active }) => <div key={id} role="listitem">
+        <Button type="button" variant="ghost" className="share-row" aria-pressed={active} onClick={() => {
+          select(id)
+          setMode("legend")
+        }}>
+          <span className="share-name"><span aria-hidden="true" style={{ background: fill }} /><span>{name}</span></span>
+          <span className="number">{count(value)}</span>
+          <span className="share-percent number">{share(value)}</span>
+        </Button>
       </div>)}
     </div>
   </div>
@@ -198,37 +225,6 @@ export function ActivityHeatmap({ label, days, observation, points, locale, aver
     <div className="activity-heatmap-key">
       <span>{scale[0]}</span><span aria-hidden="true" /><span>{scale[1]}</span>
     </div>
-  </HoverTooltip.Provider>
-}
-
-const checkState = (success: boolean | null) => success === null ? 2 : success ? 0 : 1
-
-export function CheckStrip({ label, states, points, date }: {
-  label: string; states: readonly [string, string, string]; points: { at: number; success: boolean | null }[]
-  date: (at: number) => string
-}) {
-  const [selected, setSelected] = useState(0)
-  const point = points[Math.min(selected, points.length - 1)]
-  if (!point) return null
-  const title = date(point.at)
-  const state = states[checkState(point.success)]
-  return <HoverTooltip.Provider delayDuration={100}>
-    <HoverTooltip.Root>
-      <HoverTooltip.Trigger asChild>
-        <div className="check-strip" role="img" aria-label={label} tabIndex={0} onKeyDown={(event) => {
-          const step = heatmapDirections[event.key]
-          if (!step) return
-          event.preventDefault()
-          setSelected(Math.max(0, Math.min(points.length - 1, selected + Math.sign(step))))
-        }}>
-          {points.map(({ at, success }, index) => <span key={at} data-check={checkState(success)}
-            data-current={at === point.at} onPointerEnter={() => setSelected(index)} />)}
-        </div>
-      </HoverTooltip.Trigger>
-      <HoverTooltip.Portal><HoverTooltip.Content aria-label={`${title} · ${state}`} sideOffset={6} className="chart-tooltip-popover">
-        <ChartTooltipContent title={title} rows={[[state]]} />
-      </HoverTooltip.Content></HoverTooltip.Portal>
-    </HoverTooltip.Root>
   </HoverTooltip.Provider>
 }
 

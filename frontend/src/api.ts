@@ -40,8 +40,6 @@ export type Popularity = {
   client: { name: string | null; players: number }[]
   pvp: { name: Pvp | ""; players: number }[]
 }
-export type Reliability = { items: { server_id: number; name: string; attempts: number; failures: number }[] }
-export type CheckHistory = { points: { at: number; success: boolean | null }[] }
 export type DiscordHistory = {
   communities: { id: string; name: string; members: number }[]
   guild: string | null
