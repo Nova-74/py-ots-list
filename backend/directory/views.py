@@ -17,18 +17,21 @@ from django.core.validators import validate_email
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import (
     Case,
+    CharField,
     Count,
+    Exists,
     ExpressionWrapper,
     F,
     FloatField,
     IntegerField,
     Max,
+    OuterRef,
     Q,
     Sum,
     Value,
     When,
 )
-from django.db.models.functions import Cast, Lower, NullIf, Replace, StrIndex, Substr, TruncHour
+from django.db.models.functions import Cast, Concat, Lower, NullIf, Replace, StrIndex, Substr, TruncHour
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -223,6 +226,17 @@ def public_servers():
     return Server.objects.filter(hidden=False, blocked=False)
 
 
+def with_listings(servers):
+    duplicates = public_servers().filter(slug=OuterRef("slug")).exclude(pk=OuterRef("pk"))
+    return servers.annotate(
+        listing=Case(
+            When(Exists(duplicates), then=Concat("slug", Value("--"), Cast("pk", CharField()))),
+            default=F("slug"),
+            output_field=CharField(),
+        )
+    )
+
+
 def options(queryset, field):
     return list(queryset.exclude(**{field: ""}).order_by(field).values_list(field, flat=True).distinct())
 
@@ -317,7 +331,10 @@ def directory(request):
     )
     order = [getattr(F(field), direction)(nulls_last=True) for field in fields]
     summary = totals_for(base, online)
-    items = [serialize(row, current_time) for row in rows.order_by(*order, "id")[start : start + PAGE_SIZE]]
+    items = [
+        serialize(row, current_time)
+        for row in with_listings(rows).order_by(*order, "id")[start : start + PAGE_SIZE]
+    ]
     live_ids = [item["id"] for item in items if item["players"] is not None]
     changes = {row["server_id"]: row["change"] for row in daily_changes(current_time, live_ids)}
     for item in items:
@@ -335,8 +352,17 @@ def directory(request):
 
 
 @api("GET")
-def detail(request, server_id):
-    server = get_object_or_404(public_servers().select_related("discord_invite__guild"), pk=server_id)
+def detail(request, listing):
+    listing = str(listing)
+    rows = with_listings(public_servers()).select_related("discord_invite__guild")
+    server = rows.filter(slug=listing).first()
+    if server is None:
+        suffix = re.search(r"(?:^|-)([0-9]{1,19})$", listing)
+        server = rows.filter(pk=suffix[1]).first() if suffix else None
+    elif server.listing != listing:
+        raise ApiError("not_found", 404)
+    if server is None:
+        raise ApiError("not_found", 404)
     return JsonResponse(serialize(server, now()))
 
 
@@ -388,12 +414,25 @@ def chart_period(request):
 
 @api("GET")
 def charts(request):
-    return JsonResponse(chart_data(now(), chart_period(request)))
+    data = chart_data(now(), chart_period(request))
+    return JsonResponse(chart_listings(data, ("gains", "losses", "surges", "drops")))
+
+
+def chart_listings(data, groups):
+    items = [item for group in groups for item in data[group]]
+    listings = dict(
+        with_listings(public_servers())
+        .filter(pk__in={item["server_id"] for item in items})
+        .values_list("pk", "listing")
+    )
+    for item in items:
+        item["listing"] = listings.get(item["server_id"], str(item["server_id"]))
+    return data
 
 
 @api("GET")
 def chart_movers(request):
-    return JsonResponse(daily_movers(now()))
+    return JsonResponse(chart_listings(daily_movers(now()), ("gains", "losses")))
 
 
 @api("GET")
@@ -473,7 +512,9 @@ def chart_popularity(request):
     if other:
         client.append({"name": None, "players": other})
     total = sum(entry["players"] for entry in client_share)
-    worlds = list(rows.order_by("-players", "id").values("id", "name", "players")[:5])
+    worlds = list(
+        with_listings(rows).order_by("-players", "id").values("id", "name", "players", "listing")[:5]
+    )
     return JsonResponse(
         {
             "total": total,
@@ -543,13 +584,14 @@ def submit(request):
         raise ApiError(str(error), 422) from error
     checked_at = now()
     server = publish(request.user, host, port, description, pvp, result, checked_at, guild_invite(code))
+    server = with_listings(Server.objects).select_related("discord_invite__guild").get(pk=server.pk)
     return JsonResponse(serialize(server, checked_at), status=201)
 
 
 @api("GET", account=True)
 def mine(request):
     listings = (
-        public_servers()
+        with_listings(public_servers())
         .filter(submitted_by=request.user)
         .select_related("discord_invite__guild")
         .order_by("-created_at")
@@ -560,7 +602,7 @@ def mine(request):
 
 @api("PATCH", "DELETE", account=True)
 def manage(request, server_id):
-    user_listings = public_servers().filter(submitted_by=request.user)
+    user_listings = with_listings(public_servers()).filter(submitted_by=request.user)
     server = get_object_or_404(user_listings, pk=server_id)
     if request.method == "DELETE":
         user_listings.filter(pk=server.pk).delete()

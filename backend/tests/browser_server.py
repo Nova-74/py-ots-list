@@ -30,7 +30,7 @@ from otslist.urls import urlpatterns  # noqa: E402
 async def fixture_probe(host, port, guard):
     if host != "atlas.example":
         raise StatusError("unreachable")
-    return Status("Atlas Test World", "PL", "15.25", "Canary 3.0", "", "3", 27, 100, 43)
+    return Status("Atlas Test World", "PL", "15.25", "Canary 3.0", "https://atlas.example", "3", 27, 100, 43)
 
 
 views.probe = fixture_probe

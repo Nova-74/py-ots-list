@@ -1,3 +1,6 @@
+import re
+from unicodedata import normalize
+
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
@@ -6,6 +9,12 @@ PVP_TYPES = ("open", "optional", "hardcore", "retro")
 
 def public_pvp(value):
     return value if value in PVP_TYPES else ""
+
+
+def server_slug(name):
+    plain = normalize("NFKD", name.lower().replace("ł", "l")).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:120].rstrip("-") or "server"
+    return f"server-{slug}" if slug.isdecimal() else slug
 
 
 class AccountManager(BaseUserManager):
@@ -60,6 +69,7 @@ class Server(models.Model):
     host = models.CharField(max_length=253)
     port = models.PositiveIntegerField()
     name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=127, editable=False)
     country = models.CharField(max_length=2, blank=True, db_index=True)
     pvp = models.CharField(max_length=12, blank=True, db_index=True)
     client = models.CharField(max_length=32, blank=True, db_index=True)
@@ -81,6 +91,13 @@ class Server(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["host", "port"], name="unique_status_endpoint")]
+
+    def save(self, *args, **kwargs):
+        self.slug = server_slug(self.name)
+        fields = kwargs.get("update_fields") or ()
+        if "name" in fields:
+            kwargs["update_fields"] = {*fields, "slug"}
+        super().save(*args, **kwargs)
 
 
 class Sample(models.Model):

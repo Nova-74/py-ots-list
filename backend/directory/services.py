@@ -54,6 +54,7 @@ def serialize(server, current_time, owner=False):
     return {
         "id": server.pk,
         "name": server.name,
+        "listing": server.listing,
         "host": server.host,
         "port": server.port,
         "country": server.country,

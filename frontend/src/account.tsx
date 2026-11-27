@@ -65,7 +65,7 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
     event.preventDefault()
     void change("PATCH", Object.fromEntries(new FormData(event.currentTarget)))
   }}>
-    <Box><Subheading><Link to={serverPath(server)}>{server.name}</Link></Subheading><Caption>{address(server)}</Caption></Box>
+    <Box><Subheading><Link to={serverPath(server.listing)}>{server.name}</Link></Subheading><Caption>{address(server)}</Caption></Box>
     <ListingFields t={t} server={current} />
     <Box className="button-row">
       <Button disabled={busy} type="submit">{t("save")}</Button>
@@ -160,7 +160,7 @@ function AccountForm(props: FormProps) {
     try {
       if (props.action === "add") {
         const listing = await write<Server>("/servers/submit", "POST", { ...fields, port: Number(fields.port) }, session.csrf, locale)
-        props.onNavigate(serverPath(listing))
+        props.onNavigate(serverPath(listing.listing))
       } else if ("onSignedIn" in props) {
         props.onSignedIn(await write<Session>("/account/" + action, "POST", fields, session.csrf, locale))
       } else {

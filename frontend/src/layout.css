@@ -36,6 +36,7 @@
 .page-title { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .server-title-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted-foreground); }
 .server-title-details p { overflow-wrap: anywhere; }
+.server-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .directory-results { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
 .search-dock {
   position: fixed;
@@ -143,8 +144,6 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .pagination { display: flex; align-items: center; justify-content: flex-end; padding-block: 12px; gap: 10px; }
 .pagination > span { color: var(--muted-foreground); font-size: .8125rem; }
 
-.back { display: inline-flex; gap: 7px; align-items: center; font-size: .875rem; }
-.back:hover { text-decoration: underline; text-underline-offset: 3px; }
 .page-section { border-top: 1px solid var(--border); padding-top: 20px; scroll-margin-top: 24px; }
 .page-section[data-level="3"] { border-top-color: transparent; }
 .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }

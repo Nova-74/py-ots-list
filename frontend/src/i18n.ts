@@ -102,7 +102,6 @@ const copy = {
   page: ["Page", "Strona"],
   loading: ["Loading…", "Ładowanie…"],
   retry: ["Try again", "Spróbuj ponownie"],
-  back: ["Back to directory", "Wróć do listy"],
   peak: ["Peak players", "Rekord graczy"],
   checked: ["Last checked", "Ostatnia kontrola"],
   engine: ["Server engine", "Silnik serwera"],

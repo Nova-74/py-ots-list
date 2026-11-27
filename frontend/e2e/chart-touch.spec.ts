@@ -17,9 +17,9 @@ test("tap chart points, heatmap cells, client slices and chart legends", async (
       total: 40, client: [{ name: "15.25", players: 20 }, { name: "10.98", players: 19 }, { name: "7.40", players: 1 }],
       pvp: [], worlds: [], otherPlayers: 0,
     } }))
-  await page.route("**/api/servers/42", (route) =>
+  await page.route((url) => ["/api/servers/by-listing/42", "/api/servers/by-listing/atlas"].includes(url.pathname), (route) =>
     route.fulfill({ json: {
-      id: 42, host: "atlas.example", port: 7171, name: "Atlas", status: "online", pvp: "open",
+      id: 42, host: "atlas.example", port: 7171, name: "Atlas", listing: "atlas", status: "online", pvp: "open",
       players: 36, maximum: 100, peak: 36, uptime: 99, checkedAt: new Date(points[2].at).toISOString(),
     } }))
   await page.route((url) => url.pathname === "/api/servers/42/history", (route) => route.fulfill({ json: { points } }))
@@ -105,7 +105,7 @@ test("tap chart points, heatmap cells, client slices and chart legends", async (
   await expect(pvpBands.first()).toHaveCSS("fill-opacity", "1")
 
   await page.goto("/servers/42")
-  await expect(page).toHaveURL(/\/servers\/atlas-42$/)
+  await expect(page).toHaveURL("/servers/atlas")
   await page.locator(".recharts-line-dot").nth(1).tap()
   await expect(tooltip.getByText("24", { exact: true })).toBeVisible()
 })

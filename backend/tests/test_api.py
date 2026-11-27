@@ -4,19 +4,21 @@ import json
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
-from django.db import DatabaseError, IntegrityError
+from django.db import DatabaseError, IntegrityError, connection
 from django.test import Client, RequestFactory, override_settings
 from django.utils.timezone import now
 
 from directory import services, status, views
 from directory.admin import site
-from directory.models import RateWindow, Sample, Server
+from directory.models import RateWindow, Sample, Server, server_slug
 
 PASSWORD = "test-Successful-Passphrase24"
 RESULT = status.Status("Atlas", "PL", "15.25", "Canary 3.0", "https://server.example", "3", 0, 200, 30)
@@ -33,6 +35,52 @@ def account():
 
 def add(user, host, stamp=None):
     return services.publish(user, host, 7171, "Example", "open", RESULT, stamp or now())
+
+
+def test_unique_listing_paths_and_collisions_across_the_directory(client):
+    owner = account()
+    first = add(owner, "first.example")
+    first.name = "Łódź World"
+    first.save(update_fields=["name"])
+    lookup = "/api/servers/by-listing"
+    assert client.get(f"{lookup}/lodz-world").json()["listing"] == "lodz-world"
+    assert client.get(f"/api/servers/{first.pk}").json()["listing"] == "lodz-world"
+    assert client.get(f"{lookup}/old-title-{first.pk}").json()["id"] == first.pk
+    assert client.get(f"{lookup}/missing-title").json() == {"error": "not_found"}
+    assert client.get(f"{lookup}/missing-title-9999").status_code == 404
+
+    duplicate = add(owner, "second.example")
+    duplicate.name = "lodz-world"
+    duplicate.save()
+    assert client.get(f"{lookup}/lodz-world").status_code == 404
+    for server in (first, duplicate):
+        listing = f"lodz-world--{server.pk}"
+        assert client.get(f"{lookup}/{listing}").json()["id"] == server.pk
+        (filtered,) = client.get("/api/servers", {"q": server.host}).json()["items"]
+        assert filtered["listing"] == listing
+
+    literal = add(owner, "third.example")
+    literal.name = f"Łódź World {first.pk}"
+    literal.save()
+    assert client.get(f"{lookup}/lodz-world-{first.pk}").json()["id"] == literal.pk
+    assert client.get(f"{lookup}/lodz-world--{first.pk}").json()["id"] == first.pk
+    Server.objects.filter(pk=duplicate.pk).update(hidden=True)
+    assert client.get(f"{lookup}/lodz-world").json()["id"] == first.pk
+    assert client.get(f"{lookup}/lodz-world--{duplicate.pk}").status_code == 404
+    literal.name = "Mine"
+    literal.save(update_fields=["name"])
+    assert client.get(f"{lookup}/mine").json()["listing"] == "mine"
+
+
+def test_existing_servers_are_backfilled_and_special_names_get_safe_slugs():
+    row = add(account(), "old.example")
+    Server.objects.filter(pk=row.pk).update(slug="", name="Łódź — Mega World 2!")
+    migration = importlib.import_module("directory.migrations.0003_server_slug")
+    migration.backfill_slugs(apps, SimpleNamespace(connection=connection))
+    row.refresh_from_db()
+    assert row.slug == "lodz-mega-world-2"
+    assert server_slug("123") == "server-123"
+    assert server_slug("🐉") == "server"
 
 
 def test_account_and_csrf():
@@ -224,6 +272,7 @@ def test_sort_and_history(client):
             Server(
                 submitted_by=user,
                 name=f"Extra {number}",
+                slug=f"extra-{number}",
                 host=f"{number}.example",
                 port=7171,
                 created_at=instant,
@@ -392,9 +441,8 @@ def test_chart_movers_compare_two_sampled_windows_and_rank_signed_changes(client
         for label in ("gain", "small-gain", "loss", "steady", "short", "hidden", "blocked")
     }
     for label, row in rows.items():
-        Server.objects.filter(pk=row.pk).update(
-            name=label, hidden=label == "hidden", blocked=label == "blocked"
-        )
+        row.name, row.hidden, row.blocked = label, label == "hidden", label == "blocked"
+        row.save(update_fields=["name", "hidden", "blocked"])
     for label, before, after, count in [
         ("gain", 5, 40, 6),
         ("small-gain", 12, 20, 6),
@@ -424,8 +472,15 @@ def test_chart_movers_compare_two_sampled_windows_and_rank_signed_changes(client
         ("gain", 35),
         ("small-gain", 8),
     ]
-    assert result["losses"] == [{"server_id": rows["loss"].pk, "name": "loss", "change": -28}]
-    assert result["drops"][0] == {"server_id": rows["gain"].pk, "name": "gain", "change": -0.96}
+    assert result["losses"] == [
+        {"server_id": rows["loss"].pk, "name": "loss", "listing": "loss", "change": -28}
+    ]
+    assert result["drops"][0] == {
+        "server_id": rows["gain"].pk,
+        "name": "gain",
+        "listing": "gain",
+        "change": -0.96,
+    }
     assert client.get("/api/charts", {"range": "7d"}).json()["gains"] == []
 
 
@@ -454,8 +509,22 @@ def test_daily_movers_compare_completed_hours_with_a_sufficient_baseline(client,
     Sample.objects.create(server=rows["gain"], at=end, players=999)
     assert client.get("/api/charts/movers").json() == {
         "comparable": 3,
-        "gains": [{"server_id": rows["gain"].pk, "name": "Atlas", "change": 0.5}],
-        "losses": [{"server_id": rows["loss"].pk, "name": "Atlas", "change": -0.25}],
+        "gains": [
+            {
+                "server_id": rows["gain"].pk,
+                "name": "Atlas",
+                "listing": f"atlas--{rows['gain'].pk}",
+                "change": 0.5,
+            }
+        ],
+        "losses": [
+            {
+                "server_id": rows["loss"].pk,
+                "name": "Atlas",
+                "listing": f"atlas--{rows['loss'].pk}",
+                "change": -0.25,
+            }
+        ],
     }
 
     Server.objects.filter(pk__in=[row.pk for row in rows.values()]).update(
@@ -505,6 +574,7 @@ def test_chart_popularity_weights_categories_by_fresh_players(client, monkeypatc
 
     result = client.get(url).json()
     assert result["total"] == 310
+    assert all(row["listing"] == f"atlas--{row['id']}" for row in result["worlds"])
     assert [(group["name"], group["players"]) for group in result["client"]] == [
         ("15.25", 115),
         ("7.40", 80),

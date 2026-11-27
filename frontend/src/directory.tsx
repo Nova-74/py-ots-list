@@ -132,7 +132,7 @@ export function DirectoryPage({ t, locale }: Ui) {
             })}
           </TableRow></TableHeader>
           <TableBody>{data.items.map((server) => <TableRow key={server.id} data-status={server.status}>
-            <TableCell><Link className="server-link" to={serverPath(server)}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
+            <TableCell><Link className="server-link" to={serverPath(server.listing)}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
             <TableCell className="number">
               {server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption>
               {server.dailyPlayerChange != null && <Caption className="player-change"

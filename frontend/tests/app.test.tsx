@@ -4,17 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
 import { AccountPage } from "../src/account"
 import { errorKey, region, translator } from "../src/i18n"
-import { serverPath } from "../src/shared"
 import type { Server, Session } from "../src/api"
 
 const server: Server = {
-  id: 42, host: "atlas.example", port: 7171, name: "Atlas Fixture", status: "online", pvp: "open",
+  id: 42, host: "atlas.example", port: 7171, name: "Atlas Fixture", listing: "atlas-fixture", status: "online", pvp: "open",
   players: 12, maximum: 200, peak: 34, uptime: 98.1, client: "15.25", country: "PL",
   engine: "Canary", description: "Fixture world", website: "https://atlas.example", experience: "3",
   checkedAt: "2026-11-27T10:00:00Z", createdAt: "2026-11-20T10:00:00Z",
 }
 const bare: Server = {
-  ...server, id: 43, host: "2001:4860::8888", name: "Bare Fixture", status: "offline",
+  ...server, id: 43, host: "2001:4860::8888", name: "Bare Fixture", listing: "bare-fixture", status: "offline",
   country: "", pvp: "", players: null, maximum: 0, engine: "", client: "", website: "", description: "", experience: "",
 }
 const empty = { items: [], page: 1, pages: 1, summary: { servers: 0, online: 0, players: 0, checkedAt: null }, countries: [], clients: [] }
@@ -239,15 +238,20 @@ describe("directory and preferences", () => {
 })
 
 describe("server information", () => {
-  it("builds hyphenated server names and keeps duplicate names distinct", () => {
-    const name = " Łódź — Mega World 2! "
-    expect(serverPath({ id: 42, name })).toBe("/servers/lodz-mega-world-2-42")
-    expect(serverPath({ id: 43, name })).toBe("/servers/lodz-mega-world-2-43")
-    expect(serverPath({ id: 44, name: "🐉" })).toBe("/servers/server-44")
+  it("uses the canonical URLs returned for servers with duplicate names", async () => {
+    routes["/api/servers"] = { ...many, items: [
+      { ...server, listing: "atlas-fixture--42" },
+      { ...bare, name: server.name, listing: "atlas-fixture--43" },
+    ] }
+    visit()
+    const links = await screen.findAllByRole("link", { name: server.name })
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/servers/atlas-fixture--42", "/servers/atlas-fixture--43",
+    ])
   })
 
   it("loads the detail chart and changes its range", async () => {
-    routes["/api/servers/42"] = server
+    routes["/api/servers/by-listing/42"] = routes["/api/servers/by-listing/atlas-fixture"] = server
     routes["/api/servers/42/history"] = { interval: 300, points: [
       { at: 1796522300000, players: 12 }, { at: 1796522600000, players: null }, { at: 1796522900000, players: 20 },
     ] }
@@ -263,9 +267,9 @@ describe("server information", () => {
   })
 
   it("shows unavailable optional information", async () => {
-    routes["/api/servers/43"] = { ...bare, discord: { status: "verified", url: null, members: null, online: null, checkedAt: null } }
+    routes["/api/servers/by-listing/bare-fixture"] = { ...bare, discord: { status: "verified", url: null, members: null, online: null, checkedAt: null } }
     routes["/api/servers/43/history"] = { interval: 300, points: Array.from({ length: 16 }, (_item, i) => ({ at: 1796522300000 + i * 300000, players: i + 1 })) }
-    const { container } = visit("/servers/bare-fixture-43")
+    const { container } = visit("/servers/bare-fixture")
     const samples = await screen.findByText("Successful samples")
     expect(samples.nextElementSibling).toHaveTextContent("16")
     expect(within(container.querySelector(".server-metrics")!).getByText("/ ∞")).toBeVisible()
@@ -297,7 +301,7 @@ describe("server information", () => {
     const emptyCharts = { points: [], drops: [],
       clientHistory: emptyShare, pvpHistory: emptyShare }
     routes["/api/charts?range=7d"] = {
-      ...emptyCharts, points, drops: [{ server_id: 42, name: "Atlas Fixture", change: -0.26 }],
+      ...emptyCharts, points, drops: [{ server_id: 42, name: "Atlas Fixture", listing: "atlas-fixture", change: -0.26 }],
       clientHistory: {
         series: ["value:15.25", "other", "unreported", "untracked"],
         points: [{ at, players: { "value:15.25": 28 } }, { at: at + 3600000, players: {} }],
@@ -308,14 +312,14 @@ describe("server information", () => {
     routes["/api/charts?range=30d"] = emptyCharts
     routes["/api/charts/movers"] = {
       comparable: 2,
-      gains: [{ server_id: 42, name: "Atlas Fixture", change: 0.26 }],
-      losses: [{ server_id: 43, name: "Bare Fixture", change: -0.05 }],
+      gains: [{ server_id: 42, name: "Atlas Fixture", listing: "atlas-fixture", change: 0.26 }],
+      losses: [{ server_id: 43, name: "Bare Fixture", listing: "bare-fixture", change: -0.05 }],
     }
     routes["/api/charts/popularity"] = {
       total: 50,
       client: [{ name: "15.25", players: 25 }, { name: "", players: 15 }, { name: null, players: 10 }],
       pvp: [{ name: "open", players: 20 }, { name: "", players: 30 }],
-      worlds: [{ id: 42, name: "Atlas Fixture", players: 30 }], otherPlayers: 20,
+      worlds: [{ id: 42, name: "Atlas Fixture", listing: "atlas-fixture", players: 30 }], otherPlayers: 20,
     }
     visit()
     const charts = screen.getByRole("link", { name: "Charts", exact: true })
@@ -335,7 +339,7 @@ describe("server information", () => {
     expect(first).not.toHaveAttribute("data-state", "closed")
     expect(screen.queryByRole("navigation", { name: "On this page" })).not.toBeInTheDocument()
     const movers = within(await screen.findByRole("list", { name: "Net movers" }))
-    expect(movers.getByRole("link", { name: "Bare Fixture" })).toHaveAttribute("href", "/servers/bare-fixture-43")
+    expect(movers.getByRole("link", { name: "Bare Fixture" })).toHaveAttribute("href", "/servers/bare-fixture")
     expect(movers.getByText("-5%")).toBeVisible()
     expect(movers.getByText("+26%")).toBeVisible()
     const drops = within(screen.getByRole("list", { name: "Biggest drops" }))
@@ -412,7 +416,7 @@ describe("server information", () => {
 
   it("lists the whole population when five or fewer worlds account for all players", async () => {
     routes["/api/charts/popularity"] = { total: 10, client: [{ name: "15.25", players: 10 }],
-      pvp: [{ name: "open", players: 10 }], worlds: [{ id: 42, name: "Atlas", players: 10 }], otherPlayers: 0 }
+      pvp: [{ name: "open", players: 10 }], worlds: [{ id: 42, name: "Atlas", listing: "atlas", players: 10 }], otherPlayers: 0 }
     routes["/api/charts/movers"] = { gains: [], losses: [], comparable: 1 }
     visit("/charts")
     const worlds = within(await screen.findByRole("list", { name: "Where players are concentrated" }))
@@ -426,7 +430,7 @@ describe("server information", () => {
     routes["/api/servers"] = routes["/api/servers?sort=discordMembers&direction=desc"] = {
       ...many, items: [{ ...server, discord }, bare],
     }
-    routes["/api/servers/42"] = { ...server, discord }
+    routes["/api/servers/by-listing/atlas-fixture"] = { ...server, discord }
     routes["/api/servers/42/history"] = { points: [] }
     visit()
     const table = within(await screen.findByRole("table", { name: "Directory" }))
@@ -440,7 +444,10 @@ describe("server information", () => {
     expect(fetcher).toHaveBeenLastCalledWith("/api/servers?sort=discordMembers&direction=desc", expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(screen.getByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)
     fireEvent.click(screen.getByRole("link", { name: server.name }))
-    expect(await screen.findByRole("link", { name: "Join Discord" })).toHaveAttribute("href", discord.url)
+    const header = within((await screen.findByRole("heading", { name: server.name })).closest("header")!)
+    expect(header.getByRole("link", { name: "Discord" })).toHaveAttribute("href", discord.url)
+    expect(header.getByRole("link", { name: "Website" })).toHaveAttribute("href", server.website)
+    expect(header.queryByRole("link", { name: "Back to directory" })).not.toBeInTheDocument()
   })
 
   it("shows signed daily changes under the player counts when enough history exists", async () => {
@@ -528,7 +535,7 @@ describe("accounts and submissions", () => {
   it("rejects a failed submission and opens a successfully verified listing", async () => {
     session = member
     routes["POST /api/servers/submit"] = fail("unreachable")
-    routes["/api/servers/42"] = server
+    routes["/api/servers/by-listing/atlas-fixture"] = server
     visit("/account/add")
     await screen.findByLabelText("Status host")
     fill("Status host", "atlas.example")

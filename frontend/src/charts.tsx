@@ -101,8 +101,8 @@ function PlayerChanges({ daily, timeline, t, locale }: Ui & {
   return <Box className="chart-pair">
     <PageSection level={3} title={t("netMovers")} actions={<Text>{t("dailyComparison")}</Text>}>
       <Loaded load={daily} t={t}>{({ gains, losses, comparable }) => {
-        const rows = [...gains, ...losses].map(({ server_id, name, change }) => ({
-          id: server_id, name, value: change, href: serverPath({ id: server_id, name }),
+        const rows = [...gains, ...losses].map(({ server_id, name, change, listing }) => ({
+          id: server_id, name, value: change, href: serverPath(listing),
         }))
         return rows.length ? <DivergingChart label={t("netMovers")} rows={rows} format={signed} />
           : <Text className="chart-summary">{t(comparable ? "flatMovers" : "sparseMovers")}</Text>
@@ -111,7 +111,7 @@ function PlayerChanges({ daily, timeline, t, locale }: Ui & {
     <PageSection level={3} title={t("drops")}>
       <Loaded load={timeline} t={t}>{({ drops }) => drops.length
         ? <RankedBarChart label={t("drops")} max={1} format={signed} tone="decline"
-          rows={drops.map(({ server_id, name, change }) => ({ id: server_id, name, value: change, href: serverPath({ id: server_id, name }) }))} />
+          rows={drops.map(({ server_id, name, change, listing }) => ({ id: server_id, name, value: change, href: serverPath(listing) }))} />
         : <Text className="chart-summary">{t("noDrops")}</Text>}</Loaded>
     </PageSection>
   </Box>
@@ -144,7 +144,7 @@ function PlayerPopularity({ data, clientColors, format, t }: { data: Popularity;
     id: name, name: t(name || "unknownChartCategory"), value: players,
     color: pvpColors.get(versionKey(name)),
   }))
-  const worldRows = worlds.map((world) => ({ id: world.id, name: world.name, value: world.players, href: serverPath(world) }))
+  const worldRows = worlds.map(({ id, name, players, listing }) => ({ id, name, value: players, href: serverPath(listing) }))
   return <>
     <Box className="chart-pair">
       <PageSection level={3} title={t("clientShare")}>

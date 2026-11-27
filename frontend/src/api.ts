@@ -9,7 +9,7 @@ export type DiscordListing = {
 }
 export type DiscordStatistics = { listings: number; communities: number; memberships: number | null }
 export type Server = {
-  id: number; host: string; port: number; name: string; status: Status; pvp: Pvp | "";
+  id: number; host: string; port: number; name: string; listing: string; status: Status; pvp: Pvp | "";
   players: number | null; maximum: number; peak: number; uptime: number; client: string;
   country: string; engine: string; website: string; description: string; experience: string;
   checkedAt: string; createdAt: string; discord?: DiscordListing | null;
@@ -20,7 +20,7 @@ export type Stat = { servers: number; players: number }
 export type Statistics = { summary: Summary; discord: DiscordStatistics; country: (Stat & { country: string })[]; engine: (Stat & { engine: string })[] }
 export const historyRanges = ["24h", "7d", "30d"] as const
 export type HistoryRange = (typeof historyRanges)[number]
-export type PlayerChange = { server_id: number; name: string; change: number }
+export type PlayerChange = { server_id: number; name: string; listing: string; change: number }
 export type ActivityPoint = { at: number; players: number | null; online: number | null; checked: number | null }
 export type ShareHistory = { series: string[]; points: { at: number; players: Record<string, number> }[] }
 export type DailyMovers = { gains: PlayerChange[]; losses: PlayerChange[]; comparable: number }
@@ -35,7 +35,7 @@ export type ChartHistory = {
 }
 export type Popularity = {
   total: number
-  worlds: { id: number; name: string; players: number }[]
+  worlds: { id: number; name: string; listing: string; players: number }[]
   otherPlayers: number
   client: { name: string | null; players: number }[]
   pvp: { name: Pvp | ""; players: number }[]

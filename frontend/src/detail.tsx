@@ -1,6 +1,6 @@
-import { Box, Caption, ExternalLink, FactLabel, FactList, FactValue, Link, PageHeader, PageSection, Text } from "@/components/ui/layout"
+import { Box, Caption, ExternalLink, FactLabel, FactList, FactValue, PageHeader, PageSection, Text } from "@/components/ui/layout"
 import { useState } from "react"
-import { ArrowLeft, ExternalLink as ExternalIcon } from "lucide-react"
+import { ExternalLink as ExternalIcon } from "lucide-react"
 import { Navigate, useLocation, useParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { TimeSeriesChart } from "@/components/ui/chart"
@@ -41,11 +41,7 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
 
 function ServerInformation({ server, t, locale }: Ui & { server: Server }) {
   return <Box className="server-information">
-    <PageSection title={t("serverDetails")} actions={server.website && <Button asChild variant="outline" size="sm">
-      <ExternalLink href={server.website} target="_blank" rel="noopener noreferrer">
-        {t("website")} <ExternalIcon aria-hidden="true" />
-      </ExternalLink>
-    </Button>}>
+    <PageSection title={t("serverDetails")}>
       {server.description && <Text className="server-description">{server.description}</Text>}
       <FactList className="server-facts">
         <Box><FactLabel>{t("client")}</FactLabel><FactValue>{server.client || "—"}</FactValue></Box>
@@ -55,11 +51,7 @@ function ServerInformation({ server, t, locale }: Ui & { server: Server }) {
         <Box><FactLabel>{t("checked")}</FactLabel><FactValue>{new Date(server.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</FactValue></Box>
       </FactList>
     </PageSection>
-    {server.discord && <PageSection title={t("discord")} actions={server.discord.url && <Button asChild variant="outline" size="sm">
-      <ExternalLink href={server.discord.url} target="_blank" rel="noopener noreferrer">
-        {t("joinDiscord")} <ExternalIcon aria-hidden="true" />
-      </ExternalLink>
-    </Button>}>
+    {server.discord && <PageSection title={t("discord")}>
       <FactList className="server-facts">
         <Box><FactLabel>{t("discordMembers")}</FactLabel><FactValue>{server.discord.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}</FactValue></Box>
         <Box><FactLabel>{t("discordOnline")}</FactLabel><FactValue>{server.discord.online == null ? "—" : `≈${server.discord.online.toLocaleString(locale)}`}</FactValue></Box>
@@ -68,19 +60,38 @@ function ServerInformation({ server, t, locale }: Ui & { server: Server }) {
   </Box>
 }
 
-function ServerPage({ id, t, locale }: Ui & { id: string }) {
-  const load = useResource<Server>("/servers/" + id)
+function ServerLinks({ server, t }: { server: Server; t: Ui["t"] }) {
+  const discord = server.discord?.url
+  if (!discord && !server.website) return null
+  return <Box className="server-actions">
+    {discord && <Button asChild variant="outline" size="sm">
+      <ExternalLink href={discord} target="_blank" rel="noopener noreferrer">
+        {t("discord")} <ExternalIcon aria-hidden="true" />
+      </ExternalLink>
+    </Button>}
+    {server.website && <Button asChild variant="outline" size="sm">
+      <ExternalLink href={server.website} target="_blank" rel="noopener noreferrer">
+        {t("website")} <ExternalIcon aria-hidden="true" />
+      </ExternalLink>
+    </Button>}
+  </Box>
+}
+
+export default function DetailPage({ t, locale }: Ui) {
+  const { listing } = useParams()
+  const load = useResource<Server>(`/servers/by-listing/${encodeURIComponent(listing!)}`)
+  const server = load.data ?? (load.latest?.listing === listing ? load.latest : undefined)
   const { pathname, search, hash } = useLocation()
   const count = new Intl.NumberFormat(locale).format
   return <>
-    <PageHeader title={load.data?.name ?? t("name")}
-      description={load.data && <Box className="server-title-details">
-        <Text className="number">{address(load.data)}</Text>
-        <ServerStatus server={load.data} t={t} />
+    <PageHeader title={server?.name ?? t("name")}
+      description={server && <Box className="server-title-details">
+        <Text className="number">{address(server)}</Text>
+        <ServerStatus server={server} t={t} />
       </Box>}
-      actions={<Link className="back" to="/"><ArrowLeft size={16} />{t("back")}</Link>} />
-    <Loaded load={load} t={t}>{(server) => {
-      const path = serverPath(server)
+      actions={server && <ServerLinks server={server} t={t} />} />
+    <Loaded load={{ ...load, data: server }} t={t}>{(server) => {
+      const path = serverPath(server.listing)
       return <>
         {pathname !== path && <Navigate to={{ pathname: path, search, hash }} replace />}
         <FactList className="server-metrics">
@@ -90,16 +101,9 @@ function ServerPage({ id, t, locale }: Ui & { id: string }) {
           <Box><FactLabel>{t("peak")}</FactLabel><FactValue>{count(server.peak)}</FactValue></Box>
           <Box><FactLabel>{t("uptime")}</FactLabel><FactValue>{server.uptime.toLocaleString(locale)}%</FactValue></Box>
         </FactList>
-        <PlayerChart id={server.id} t={t} locale={locale} />
+        <PlayerChart key={server.id} id={server.id} t={t} locale={locale} />
         <ServerInformation server={server} t={t} locale={locale} />
       </>
     }}</Loaded>
   </>
-}
-
-export default function DetailPage(ui: Ui) {
-  const { listing } = useParams()
-  const id = listing!.match(/(?:^|-)(\d+)$/)?.[1]
-  if (!id) return <Text className="message">{ui.t("not_found")}</Text>
-  return <ServerPage key={id} id={id} {...ui} />
 }
