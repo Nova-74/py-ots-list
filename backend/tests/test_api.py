@@ -326,6 +326,21 @@ def test_shell_health_missing_and_admin(client, monkeypatch):
     assert not server_admin.has_add_permission(None) and not server_admin.has_delete_permission(None)
 
 
+def test_brand_reloads_from_the_same_asset(client):
+    with TemporaryDirectory(dir=Path.cwd()) as directory:
+        asset = Path(directory, "brand.svg")
+        empty_root = Path(directory, "static")
+        empty_root.mkdir()
+        with override_settings(WHITENOISE_ROOT=empty_root, BRAND_FILE=asset):
+            for shape in ("circle", "rect"):
+                svg = f"<svg><{shape}/></svg>".encode()
+                asset.write_bytes(svg)
+                response = client.get("/brand.svg")
+                assert response["Content-Type"] == "image/svg+xml"
+                assert response["Cache-Control"] == "no-store"
+                assert response.content == svg
+
+
 def test_admin_login_is_rate_limited(client):
     assert client.get("/admin/login/").status_code == 200
     for _ in range(10):

@@ -3,9 +3,11 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils.timezone import now
 
+from .demo import BY_HOST
 from .models import RateWindow, Sample, Server
 from .status import StatusError, probe
 
@@ -116,6 +118,12 @@ def record(server_id, result, checked_at):
 
 
 async def poll_one(server):
+    if settings.DEMO:
+        stamp = now()
+        world = BY_HOST.get(server.host)
+        await sync_to_async(record)(server.pk, world.status(stamp) if world else None, stamp)
+        return
+
     try:
         result = await probe(server.host, server.port, allow_destination)
     except ApiError:

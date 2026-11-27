@@ -110,10 +110,14 @@ def ip(request):
     return peer
 
 
+def session_response(request, email, status=200):
+    return JsonResponse({"email": email, "csrf": get_token(request), "demo": settings.DEMO}, status=status)
+
+
 @api("GET")
 def session(request):
     email = request.user.email if request.user.is_authenticated else None
-    return JsonResponse({"email": email, "csrf": get_token(request)})
+    return session_response(request, email)
 
 
 @api("POST")
@@ -127,7 +131,7 @@ def sign_up(request):
     except IntegrityError as error:
         raise ApiError("account_exists", 409) from error
     login(request, account)
-    return JsonResponse({"email": account.email, "csrf": get_token(request)}, status=201)
+    return session_response(request, account.email, status=201)
 
 
 @api("POST")
@@ -138,13 +142,13 @@ def sign_in(request):
     if account is None:
         raise ApiError("invalid_credentials", 401)
     login(request, account)
-    return JsonResponse({"email": account.email, "csrf": get_token(request)})
+    return session_response(request, account.email)
 
 
 @api("POST")
 def sign_out(request):
     logout(request)
-    return JsonResponse({"email": None, "csrf": get_token(request)})
+    return session_response(request, None)
 
 
 @api("POST")
@@ -334,6 +338,8 @@ def listing_fields(data):
 
 @api("POST", account=True)
 def submit(request):
+    if settings.DEMO:
+        raise ApiError("demo_read_only", 403)
     data = body(request)
     port = data.get("port", 7171)
     if type(port) is not int or not 1024 <= port <= 65535:
@@ -384,6 +390,13 @@ def health(request):
     except DatabaseError:
         return JsonResponse({"ok": False}, status=503)
     return JsonResponse({"ok": True})
+
+
+@require_safe
+def brand_asset(request):
+    return HttpResponse(
+        settings.BRAND_FILE.read_bytes(), content_type="image/svg+xml", headers={"Cache-Control": "no-store"}
+    )
 
 
 @require_safe

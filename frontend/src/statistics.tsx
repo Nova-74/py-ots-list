@@ -1,8 +1,25 @@
-import { Card, CardHeader, CardContent } from "@/components/ui/card"
-import { Box, Heading, Inline, List, ListItem, Section, Subheading, Text } from "@/components/ui/layout"
-import { type Statistics, useResource } from "./api"
+import { Box, Heading, Section, Subheading, Text } from "@/components/ui/layout"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { type Stat, type Statistics, useResource } from "./api"
 import { region } from "./i18n"
 import { Loaded, Totals, type Ui } from "./shared"
+
+function Breakdown({ heading, dimension, rows, t, locale }: Ui & {
+  heading: string; dimension: string; rows: (Stat & { name: string })[]
+}) {
+  const format = new Intl.NumberFormat(locale)
+  return <Section className="stat-section">
+    <Subheading>{heading}</Subheading>
+    {rows.length ? <Table aria-label={heading}>
+      <TableHeader><TableRow><TableHead>{dimension}</TableHead>
+        <TableHead>{t("serverCount")}</TableHead><TableHead>{t("players")}</TableHead>
+      </TableRow></TableHeader>
+      <TableBody>{rows.map(({ name, servers, players }) => <TableRow key={name}>
+        <TableCell>{name}</TableCell><TableCell>{format.format(servers)}</TableCell><TableCell>{format.format(players)}</TableCell>
+      </TableRow>)}</TableBody>
+    </Table> : <Text>{t("none")}</Text>}
+  </Section>
+}
 
 export default function StatsPage({ t, locale }: Ui) {
   const load = useResource<Statistics>("/statistics")
@@ -11,16 +28,10 @@ export default function StatsPage({ t, locale }: Ui) {
     <Loaded load={load} t={t}>{(data) => <>
       <Totals summary={data.summary} t={t} locale={locale} />
       <Box className="breakdowns">
-        <Card className="detail-panel"><CardHeader><Subheading>{t("byCountry")}</Subheading></CardHeader><CardContent>
-          {data.country.length ? <List>{data.country.map((group) => <ListItem key={group.country}>
-            <Inline>{region(locale, group.country)}</Inline><Inline>{group.servers} {t("listed").toLowerCase()} · {group.players} {t("players").toLowerCase()}</Inline>
-          </ListItem>)}</List> : <Text>{t("none")}</Text>}
-        </CardContent></Card>
-        <Card className="detail-panel"><CardHeader><Subheading>{t("byEngine")}</Subheading></CardHeader><CardContent>
-          {data.engine.length ? <List>{data.engine.map((group) => <ListItem key={group.engine}>
-            <Inline>{group.engine}</Inline><Inline>{group.servers} {t("listed").toLowerCase()} · {group.players} {t("players").toLowerCase()}</Inline>
-          </ListItem>)}</List> : <Text>{t("none")}</Text>}
-        </CardContent></Card>
+        <Breakdown t={t} locale={locale} heading={t("byCountry")} dimension={t("country")}
+          rows={data.country.map((group) => ({ ...group, name: region(locale, group.country)! }))} />
+        <Breakdown t={t} locale={locale} heading={t("byEngine")} dimension={t("engine")}
+          rows={data.engine.map((group) => ({ ...group, name: group.engine }))} />
       </Box>
     </>}</Loaded>
   </>

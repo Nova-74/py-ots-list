@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
 import { AccountPage } from "../src/account"
 import { errorKey, translator } from "../src/i18n"
-import ThemeSelector from "../src/components/ui/theme-selector"
 import type { Server, Session } from "../src/api"
 
 const server: Server = {
@@ -19,8 +18,8 @@ const bare: Server = {
 }
 const empty = { items: [], page: 1, pages: 1, summary: { servers: 0, online: 0, players: 0, checkedAt: null }, countries: [], clients: [] }
 const many = { ...empty, items: [server, bare], pages: 2, summary: { ...empty.summary, servers: 2, online: 1, players: 12 }, countries: ["PL"], clients: ["15.25"] }
-const guest = { email: null, csrf: "initial" }
-const member = { email: "test@example.com", csrf: "changed" }
+const guest = { email: null, csrf: "initial", demo: false }
+const member = { email: "test@example.com", csrf: "changed", demo: false }
 let session: Session = guest
 let routes: Record<string, unknown>
 const fail = (error?: string) => ({ error, fail: true })
@@ -50,7 +49,8 @@ function visit(url = "/") {
 }
 
 function click(name: string) {
-  fireEvent.click(screen.getByRole("button", { name }))
+  const dialog = screen.queryByRole("dialog")
+  fireEvent.click((dialog ? within(dialog) : screen).getByRole("button", { name, exact: true }))
 }
 
 function fill(name: string, value: string) {
@@ -63,10 +63,9 @@ describe("directory and preferences", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument()
     await screen.findByText("No listings yet")
     expect(screen.getByRole("heading", { name: "Open Tibia servers" })).toBeVisible()
-    click("Preferences")
-    fireEvent.click(screen.getByRole("radio", { name: "Light" }))
+    click("Switch to light theme")
     expect(localStorage.getItem("ots-list.theme")).toBe("light")
-    fill("Language", "pl")
+    click("Switch to Polish")
     expect(document.documentElement.lang).toBe("pl")
     expect(localStorage.getItem("ots-list.locale")).toBe("pl")
     expect(screen.getByRole("heading", { name: "Serwery Open Tibia" })).toBeVisible()
@@ -85,7 +84,8 @@ describe("directory and preferences", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
     click("Previous")
     await screen.findByText("Page 1 / 2")
-    fill("Search servers", "Missing")
+    click("Advanced search")
+    fill("Search servers", "  Missing  ")
     fill("Country", "PL")
     fill("PvP type", "open")
     fill("Client version", "15.25")
@@ -96,7 +96,11 @@ describe("directory and preferences", () => {
     click("Clear filters")
     await screen.findByText(server.name)
     fill("Search servers", "Atlas")
-    click("Search")
+    const composer = screen.getByRole("textbox", { name: "Search servers" })
+    fireEvent.keyDown(composer, { key: "a" })
+    fireEvent.keyDown(composer, { key: "Enter", shiftKey: true })
+    fireEvent.keyDown(composer, { key: "Enter", isComposing: true })
+    fireEvent.keyDown(composer, { key: "Enter" })
     await screen.findByText(server.name)
   })
 
@@ -115,9 +119,8 @@ describe("directory and preferences", () => {
     localStorage.setItem("ots-list.locale", "pl")
     visit()
     await screen.findByText("Brak wpisów")
-    click("Ustawienia")
-    expect(screen.getByRole("radio", { name: "Jasny" })).toHaveAttribute("aria-checked", "true")
-    fireEvent.click(screen.getByRole("radio", { name: "Ciemny" }))
+    click("Włącz ciemny motyw")
+    click("Przełącz na angielski")
     expect(document.documentElement).toHaveClass("dark")
   })
 })
@@ -140,9 +143,10 @@ describe("server information", () => {
 
   it("shows unavailable optional information", async () => {
     routes["/api/servers/43"] = bare
-    routes["/api/servers/43/history"] = { interval: 300, points: [] }
+    routes["/api/servers/43/history"] = { interval: 300, points: Array.from({ length: 16 }, (_item, i) => ({ at: 1796522300000 + i * 300000, players: i + 1 })) }
     visit("/servers/43")
     await screen.findByText("— / ∞")
+    await screen.findByText(/Successful samples: 16/)
     expect(screen.queryByRole("link", { name: "Website" })).not.toBeInTheDocument()
   })
 
@@ -168,7 +172,7 @@ describe("server information", () => {
 
   it("handles an action route without its parameter", () => {
     render(<MemoryRouter><Routes><Route index element={<AccountPage t={translator("en")} locale="en"
-      onSession={vi.fn()} resetSession={vi.fn()} />} /></Routes></MemoryRouter>)
+      resetSession={vi.fn()} />} /></Routes></MemoryRouter>)
     expect(screen.getByText("Page not found.")).toBeVisible()
   })
 })
@@ -177,24 +181,25 @@ describe("accounts and submissions", () => {
   it("shows loading and recovers from a session error", async () => {
     routes["/api/session"] = fail("csrf")
     visit("/account/add")
-    expect(screen.getByText("Loading…")).toBeVisible()
+    expect(within(screen.getByRole("dialog")).getByText("Loading…")).toBeVisible()
     await screen.findByText("Could not complete the request.")
     routes["/api/session"] = guest
     click("Try again")
-    await screen.findByText("Sign in to continue.")
+    await screen.findByLabelText("Email")
   })
 
   it("signs in from the add flow then signs out, handling an error first", async () => {
     routes["POST /api/account/sign-in"] = member
     routes["POST /api/account/sign-out"] = fail()
     visit("/account/add")
-    const gate = await screen.findByText("Sign in to continue.")
-    fireEvent.click(within(gate.parentElement!).getByRole("link", { name: "Sign in" }))
+    await screen.findByLabelText("Email")
+    click("Sign in")
     fill("Email", "test@example.com")
     fill("Password", "password")
     click("Sign in")
     await screen.findByText(/Use the public TFS or Canary/)
     expect(screen.getByLabelText("Status port")).toHaveValue(7171)
+    click("Close")
     click("Sign out")
     await screen.findByRole("alert")
     routes["POST /api/account/sign-out"] = guest
@@ -204,11 +209,12 @@ describe("accounts and submissions", () => {
 
   it("registers and passes the rotated CSRF token", async () => {
     routes["POST /api/account/sign-up"] = member
-    visit("/account/sign-up")
+    visit()
+    click("Sign up")
     await screen.findByLabelText("Email")
     fill("Email", "test@example.com")
     fill("Password", "password fixture 2026")
-    click("Create account")
+    click("Sign up")
     await screen.findByRole("link", { name: "My listings" })
     const signUp = fetcher.mock.calls.find(([path]) => path === "/api/account/sign-up")
     expect(signUp?.[1].headers["X-CSRFToken"]).toBe("initial")
@@ -270,29 +276,47 @@ describe("accounts and submissions", () => {
   })
 })
 
-describe("theme primitive", () => {
-  it("supports uncontrolled, disabled, and empty selections and keyboard navigation", () => {
-    const onChange = vi.fn()
-    const view = render(<ThemeSelector onChange={onChange} defaultValue="light" />)
-    const light = screen.getByRole("radio", { name: "Light" })
-    const dark = screen.getByRole("radio", { name: "Dark" })
-    expect(light).toHaveAttribute("aria-checked", "true")
-    fireEvent.keyDown(light, { key: "ArrowRight" })
-    expect(dark).toHaveFocus()
-    expect(onChange).toHaveBeenLastCalledWith("dark")
-    fireEvent.keyDown(dark, { key: "End" })
-    fireEvent.keyDown(light, { key: "Home" })
-    fireEvent.keyDown(dark, { key: "Escape" })
-    fireEvent.click(dark)
-    expect(onChange).toHaveBeenCalledTimes(3)
-    view.rerender(<ThemeSelector value={null} disabled labels={false} />)
-    expect(dark).toBeDisabled()
-    expect(dark).toHaveAttribute("tabindex", "0")
-    view.rerender(<ThemeSelector value={null} />)
-    fireEvent.click(light)
-    expect(light).toHaveAttribute("aria-checked", "false")
-    view.rerender(<ThemeSelector themes={[]} />)
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+describe("search and modal edge cases", () => {
+  it("opens sign-in and sign-up without a new page and keeps demo publishing disabled", async () => {
+    session = { ...guest, demo: true }
+    routes["POST /api/account/sign-in"] = { ...member, demo: true }
+    visit()
+    await screen.findByText("Demo")
+    click("Sign in")
+    await screen.findByLabelText("Email")
+    click("Sign up")
+    expect(screen.getByRole("dialog", { name: "Sign up" })).toBeVisible()
+    click("Sign in")
+    fill("Email", "test@example.com")
+    fill("Password", "password")
+    click("Sign in")
+    await screen.findByRole("link", { name: "My listings" })
+    click("Add a server")
+    expect(screen.getByRole("dialog", { name: "Add a server" })).toBeVisible()
+    expect(screen.getByText("Server publishing is disabled in demo mode.")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Check and publish" })).toBeDisabled()
+    click("Close")
+  })
+
+  it("returns to listings when sign-in came from the listings page", async () => {
+    routes["POST /api/account/sign-in"] = member
+    routes["/api/servers/mine"] = { items: [] }
+    visit("/account/listings")
+    const heading = await screen.findByRole("heading", { name: "My listings" })
+    fireEvent.click(within(heading.parentElement!).getByRole("link", { name: "Sign in" }))
+    await screen.findByLabelText("Email")
+    fill("Email", "test@example.com")
+    fill("Password", "password")
+    click("Sign in")
+    await screen.findByText("You have no active listings.")
+  })
+
+  it("can open password recovery from the sign-in modal", async () => {
+    visit()
+    click("Sign in")
+    await screen.findByLabelText("Email")
+    click("Forgot password?")
+    await screen.findByRole("heading", { name: "Send reset link" })
   })
 
   it("ignores errors from an obsolete request", async () => {

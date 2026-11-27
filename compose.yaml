@@ -10,8 +10,10 @@ services:
         required: false
     environment:
       OTS_PORT: ${OTS_PORT:-8080}
+      OTS_DEMO: ${OTS_DEMO:-0}
     volumes:
       - ots-data:/data
+      - ./frontend/public:/app/branding:ro
     healthcheck:
       test:
         - CMD-SHELL

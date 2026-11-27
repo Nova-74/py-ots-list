@@ -1,29 +1,31 @@
-import { Card } from "@/components/ui/card"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Box, Caption, Form, Heading, Inline, Link, Nav, Section } from "@/components/ui/layout"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { PromptBox } from "@/components/ui/prompt-box"
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Caption, Form, Heading, Inline, Link, Nav, Section } from "@/components/ui/layout"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, Search } from "lucide-react"
+import { ArrowLeft, ArrowRight, ChevronDown, Plus, SlidersHorizontal } from "lucide-react"
 import { type FormEvent } from "react"
 import { useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Directory, useResource } from "./api"
 import { pvpTypes, region } from "./i18n"
 import { address, Loaded, ServerStatus, Totals, type Ui } from "./shared"
 
-export function DirectoryPage({ t, locale }: Ui) {
+export function DirectoryPage({ t, locale, onAdd }: Ui & { onAdd: () => void }) {
   const [params, setParams] = useSearchParams()
   const filter = params.toString()
   const directory = useResource<Directory>("/servers?" + filter)
+  const facets = directory.latest
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const next = new URLSearchParams()
     for (const [key, value] of data) {
-      if (value) next.set(key, String(value))
+      const term = String(value).trim()
+      if (term) next.set(key, term)
     }
     setParams(next)
   }
@@ -35,32 +37,36 @@ export function DirectoryPage({ t, locale }: Ui) {
   }
 
   return <>
-    <Section className="directory-intro">
+    <Section className="directory-heading">
       <Heading>{t("title")}</Heading>
+      <Button type="button" variant="outline" onClick={onAdd}><Plus aria-hidden="true" />{t("add")}</Button>
     </Section>
-    <Loaded load={directory} t={t}>{(data) => <>
-      <Totals summary={data.summary} t={t} locale={locale} />
-      <Card className="directory-panel" aria-label={t("directory")}>
-        <Form className="filters" onSubmit={search} key={filter}>
-          <Box className="search-row">
-            <Label className="search-box"><Inline className="sr-only">{t("search")}</Inline><Search size={18} aria-hidden="true" />
-              <Input type="search" name="q" placeholder={t("search")} defaultValue={params.get("q") ?? ""} maxLength={120} /></Label>
-            <Button type="submit">{t("apply")}</Button>
-          </Box>
-          <Box className="filter-row">
+    <Collapsible className="search">
+      <Form onSubmit={search} key={filter}>
+        <PromptBox query={params.get("q") ?? ""} placeholder={t("search")} submitLabel={t("apply")} actions={<>
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="sm" type="button" className="advanced-trigger">
+              <SlidersHorizontal aria-hidden="true" />{t("advanced")}<ChevronDown aria-hidden="true" className="advanced-chevron" />
+            </Button>
+          </CollapsibleTrigger>
+          {filter && <Button type="button" variant="ghost" size="sm" onClick={() => setParams({})}>{t("reset")}</Button>}
+        </>} />
+        <CollapsibleContent forceMount className="advanced-filters">
             <Label>{t("country")}<NativeSelect name="country" defaultValue={params.get("country") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
-              {data.countries.map((country) => <NativeSelectOption value={country} key={country}>{region(locale, country)}</NativeSelectOption>)}</NativeSelect></Label>
+              {(facets?.countries ?? []).map((country) => <NativeSelectOption value={country} key={country}>{region(locale, country)}</NativeSelectOption>)}</NativeSelect></Label>
             <Label>{t("pvp")}<NativeSelect name="pvp" defaultValue={params.get("pvp") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
               {pvpTypes.map((type) => <NativeSelectOption value={type} key={type}>{t(type)}</NativeSelectOption>)}</NativeSelect></Label>
             <Label>{t("client")}<NativeSelect name="client" defaultValue={params.get("client") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
-              {data.clients.map((client) => <NativeSelectOption key={client}>{client}</NativeSelectOption>)}</NativeSelect></Label>
+              {(facets?.clients ?? []).map((client) => <NativeSelectOption key={client}>{client}</NativeSelectOption>)}</NativeSelect></Label>
             <Label>{t("status")}<NativeSelect name="status" defaultValue={params.get("status") ?? ""}><NativeSelectOption value="">{t("all")}</NativeSelectOption>
               <NativeSelectOption value="online">{t("online")}</NativeSelectOption><NativeSelectOption value="offline">{t("offline")}</NativeSelectOption><NativeSelectOption value="stale">{t("stale")}</NativeSelectOption></NativeSelect></Label>
-            <Label className="sort"><Inline><ArrowDownWideNarrow size={14} aria-hidden="true" /> {t("sort")}</Inline>
+            <Label>{t("sort")}
               <NativeSelect name="sort" defaultValue={params.get("sort") ?? ""}><NativeSelectOption value="">{t("players")}</NativeSelectOption><NativeSelectOption value="uptime">{t("uptime")}</NativeSelectOption><NativeSelectOption value="newest">{t("newest")}</NativeSelectOption></NativeSelect></Label>
-            {filter && <Button type="button" variant="ghost" onClick={() => setParams({})}>{t("reset")}</Button>}
-          </Box>
-        </Form>
+        </CollapsibleContent>
+      </Form>
+    </Collapsible>
+    <Loaded load={directory} t={t}>{(data) => <>
+      <Totals summary={data.summary} t={t} locale={locale} />
         <Table aria-label={t("directory")}>
           <TableHeader><TableRow>
             <TableHead>{t("name")}</TableHead><TableHead>{t("players")}</TableHead><TableHead>{t("status")}</TableHead>
@@ -81,14 +87,12 @@ export function DirectoryPage({ t, locale }: Ui) {
             <EmptyTitle>{t(filter ? "noMatches" : "noListingsYet")}</EmptyTitle>
             <EmptyDescription>{t(filter ? "adjustFilters" : "emptyDirectory")}</EmptyDescription>
           </EmptyHeader>
-          {!filter && <EmptyContent><Button variant="outline" asChild><Link to="/account/add">{t("add")}</Link></Button></EmptyContent>}
         </Empty>}
         {data.pages > 1 && <Nav className="pagination" aria-label={t("page")}>
           <Button variant="outline" disabled={data.page === 1} onClick={() => toPage(data.page - 1)}><ArrowLeft size={16} />{t("prev")}</Button>
           <Inline>{t("page")} {data.page} / {data.pages}</Inline>
           <Button variant="outline" disabled={data.page === data.pages} onClick={() => toPage(data.page + 1)}>{t("next")}<ArrowRight size={16} /></Button>
         </Nav>}
-      </Card>
     </>}</Loaded>
   </>
 }

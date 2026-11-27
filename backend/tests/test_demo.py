@@ -1,0 +1,72 @@
+import importlib
+from datetime import timedelta
+from unittest.mock import AsyncMock
+
+import pytest
+from asgiref.sync import async_to_sync
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
+from django.utils.timezone import now
+
+from directory import services
+from directory.demo import WORLDS
+from directory.models import Account, Sample, Server
+
+
+@pytest.mark.django_db(transaction=True)
+def test_demo_seeds_and_updates_without_network(client, monkeypatch):
+    with pytest.raises(CommandError, match="OTS_DEMO"):
+        call_command("seed_demo")
+    assert not Server.objects.exists()
+    assert client.get("/api/session").json()["demo"] is False
+
+    with override_settings(DEMO=True):
+        call_command("seed_demo")
+        assert Server.objects.count() == len(WORLDS)
+        assert Server.objects.filter(online=False).count() == 2
+        count = Sample.objects.count()
+        assert count > 10_000
+        call_command("seed_demo")
+        assert Sample.objects.count() == count
+        listing = client.get("/api/servers", {"country": "PL"}).json()
+        assert {row["name"] for row in listing["items"]} == {"Valewatch", "Ironvale", "Silver Fen"}
+        row = Server.objects.get(host="valewatch.example")
+        response = client.get(f"/api/servers/{row.pk}/history", {"range": "30d"}).json()
+        assert len({point["players"] for point in response["points"]}) > 50
+
+        receiver = Account.objects.create_user("demo-user@example.com")
+        client.force_login(receiver)
+        assert client.get("/api/session").json()["demo"] is True
+        probe = AsyncMock()
+        monkeypatch.setattr(services, "probe", probe)
+        response = client.post(
+            "/api/servers/submit", {"host": "elsewhere.example"}, content_type="application/json"
+        )
+        assert response.status_code == 403 and response.json()["error"] == "demo_read_only"
+        previous = row.last_checked
+        async_to_sync(services.poll_one)(row)
+        row.refresh_from_db()
+        assert row.last_checked > previous and row.players > 0
+        row.host = "missing.example"
+        row.last_checked = now() - timedelta(minutes=1)
+        row.save()
+        async_to_sync(services.poll_one)(row)
+        row.refresh_from_db()
+        assert row.online is False
+        probe.assert_not_awaited()
+
+
+def test_demo_uses_a_separate_database_file(monkeypatch):
+    from otslist import settings
+
+    with monkeypatch.context() as env:
+        env.delenv("OTS_DB", raising=False)
+        env.setenv("OTS_DEMO", "0")
+        live = importlib.reload(settings).DATABASES["default"]["NAME"]
+        env.setenv("OTS_DEMO", "1")
+        env.setenv("OTS_DB", str(live))
+        demo = importlib.reload(settings).DATABASES["default"]["NAME"]
+        assert live.parent == demo.parent and live != demo
+        assert live.name == "otslist.sqlite3" and demo.name == "demo.sqlite3"
+    importlib.reload(settings)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import type { Locale, Pvp } from "./i18n"
 
-export type Session = { email: string | null; csrf: string }
+export type Session = { email: string | null; csrf: string; demo: boolean }
 export type Status = "online" | "offline" | "stale"
 export type Server = {
   id: number; host: string; port: number; name: string; status: Status; pvp: Pvp | "";
@@ -30,7 +30,7 @@ export function write<T>(path: string, method: string, data: object, csrf: strin
   })
 }
 
-export type Load<T> = { data?: T; error?: string; retry: () => void }
+export type Load<T> = { data?: T; latest?: T; error?: string; retry: () => void }
 export function useResource<T>(path: string): Load<T> {
   const [version, setVersion] = useState(0)
   const [result, setResult] = useState<{ path: string; data?: T; error?: string }>()
@@ -43,6 +43,7 @@ export function useResource<T>(path: string): Load<T> {
     return () => controller.abort()
   }, [path, version])
   return {
+    latest: result?.data,
     data: result?.path === path ? result.data : undefined,
     error: result?.path === path ? result.error : undefined,
     retry: () => { setResult(undefined); setVersion(version + 1) },

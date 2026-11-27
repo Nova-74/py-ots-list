@@ -6,6 +6,7 @@ from directory.admin import site
 urlpatterns = [
     path("admin/", site.urls),
     path("healthz", views.health),
+    path("brand.svg", views.brand_asset),
     path("api/session", views.session),
     path("api/account/sign-up", views.sign_up),
     path("api/account/sign-in", views.sign_in),

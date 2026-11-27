@@ -7,6 +7,7 @@ sys.path.insert(0, str(backend))
 os.environ.update(
     DJANGO_SETTINGS_MODULE="otslist.settings",
     OTS_PRODUCTION="0",
+    OTS_DEMO="0",
     OTS_PUBLIC_URL="http://127.0.0.1:8766",
     OTS_EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     OTS_DB=str(backend / ".browser-test.sqlite3"),

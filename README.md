@@ -10,6 +10,10 @@ docker compose up --build --detach --wait
 
 Open [localhost:8080](http://localhost:8080). The directory starts empty. Create an account and use **Add a server** with the public TFS or Canary status host and port. The site publishes listings only after a valid status response. If the advertised player capacity is zero, the UI displays it as unlimited.
 
+For a populated preview, set `OTS_DEMO=1` in `.env` or in your shell and run the same Compose command. Demo mode runs in one container with its own SQLite file, 12 fictional listings, and 30 days of sample history. Its status checks use fixtures and publishing is disabled. Set `OTS_DEMO=0` and run the Compose command again to return to the live database.
+
+Replace `frontend/public/brand.svg` to update the logo and favicon together. With Compose, the asset is mounted read-only and a browser reload picks up the change.
+
 The app, web server and poller run in one container. The SQLite database and its WAL live in the `ots-data` volume. Use SQLite's online backup support or stop the container before backing up the volume. Create a staff account with `docker compose exec ots-list python manage.py createsuperuser` and open `/admin/` to delist or block listings.
 
 Set `OTS_PRODUCTION=1`, a unique `OTS_SECRET_KEY` of at least 50 characters, `OTS_ALLOWED_HOSTS`, and an HTTPS `OTS_PUBLIC_URL` in `.env` before exposing the app. Set `OTS_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` and the `OTS_SMTP_HOST`, `OTS_SMTP_PORT`, `OTS_SMTP_USER`, `OTS_SMTP_PASSWORD`, `OTS_SMTP_TLS` and `OTS_FROM_EMAIL` settings for password recovery. Local development sends reset mail to the application log. The HTTPS proxy must overwrite `X-Forwarded-Proto` and keep the container port private. When the proxy connects over loopback, configure `OTS_TRUSTED_PROXY` with its actual peer address and have it overwrite `X-Real-IP` for per-IP rate limits. Use an infrastructure egress policy to keep deployment-specific networks and services unreachable from the container.
@@ -33,4 +37,4 @@ Run `python scripts/benchmark.py` to measure the directory while the poller chec
 
 When connecting the repository to GitHub, protect `main`, require the GitHub Actions `quality` check and one approving review, dismiss stale approvals, and disable bypass. Require a current passing `quality` check before reviewing or approving.
 
-The status client follows the [TFS status source](https://github.com/otland/forgottenserver/blob/master/src/protocolstatus.cpp) and [Canary status source](https://github.com/opentibiabr/canary/blob/main/src/server/network/protocol/protocolstatus.cpp). Counts are reported by each server. Theme selector by [Rare UI](https://www.rareui.com/). Form and table primitives from [shadcn/ui](https://ui.shadcn.com/).
+The status client follows the [TFS status source](https://github.com/otland/forgottenserver/blob/master/src/protocolstatus.cpp) and [Canary status source](https://github.com/opentibiabr/canary/blob/main/src/server/network/protocol/protocolstatus.cpp). Counts are reported by each server. Search composer adapted from [Rare UI](https://www.rareui.com/). Form and table primitives from [shadcn/ui](https://ui.shadcn.com/).

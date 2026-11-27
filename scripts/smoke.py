@@ -9,7 +9,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = f"ots-smoke-{uuid4().hex[:10]}"
 PORT = os.environ.get("OTS_SMOKE_PORT", "18080")
-ENV = {**os.environ, "OTS_PORT": PORT, "OTS_ENV_FILE": "docker/smoke.env"}
+ENV = {**os.environ, "OTS_PORT": PORT, "OTS_ENV_FILE": "docker/smoke.env", "OTS_DEMO": "0"}
 COMPOSE = ["docker", "compose", "--env-file", "docker/smoke.env", "--project-name", PROJECT]
 
 
@@ -29,6 +29,7 @@ def checks():
     assert len(compose("ps", "-q", capture=True).splitlines()) == 1
     assert json.loads(get("/healthz")) == {"ok": True}
     assert b"OTS List" in get("/")
+    assert b"<svg" in get("/brand.svg")
 
 
 def main():
@@ -49,7 +50,18 @@ def main():
         row, = json.loads(get("/api/servers"))["items"]
         assert row["name"] == "Docker Fixture" and row["players"] == 9
         assert 9 in {point["players"] for point in json.loads(get(f"/api/servers/{row['id']}/history"))["points"]}
-        print("Single-container Docker startup, restart and persistence passed.")
+        ENV["OTS_DEMO"] = "1"
+        compose("up", "--detach", "--wait", "--no-build")
+        checks()
+        assert json.loads(get("/api/session"))["demo"]
+        demo = json.loads(get("/api/servers"))["items"]
+        assert len(demo) == 12 and all(entry["name"] != "Docker Fixture" for entry in demo)
+
+        ENV["OTS_DEMO"] = "0"
+        compose("up", "--detach", "--wait", "--no-build")
+        assert not json.loads(get("/api/session"))["demo"]
+        assert [entry["name"] for entry in json.loads(get("/api/servers"))["items"]] == ["Docker Fixture"]
+        print("Single-container startup, persistence and demo isolation passed.")
     except Exception:
         compose("logs", "--no-color")
         raise

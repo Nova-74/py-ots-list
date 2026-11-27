@@ -5,8 +5,8 @@ import { expect, it } from "vitest"
 
 const root = path.resolve("src")
 const primitives = new Set([
-  "alert", "badge", "button", "button-group", "card", "chart", "empty", "input",
-  "label", "layout", "native-select", "popover", "table", "textarea", "theme-selector",
+  "alert", "badge", "button", "button-group", "chart", "collapsible", "dialog", "empty", "input",
+  "label", "layout", "native-select", "prompt-box", "table", "textarea",
 ].map((name) => path.join(root, "components", "ui", name + ".tsx")))
 const framework = new Set(["react", "react-dom/client", "react-router-dom", "lucide-react"])
 

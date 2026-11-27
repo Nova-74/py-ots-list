@@ -1,33 +1,42 @@
+import { lazy, Suspense, useRef, useState } from "react"
+import { Moon, Sun } from "lucide-react"
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Box, ExternalLink, Footer, Header, Inline, Link, Main, Nav, NavLink, Text } from "@/components/ui/layout"
-import { Label } from "@/components/ui/label"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { lazy, Suspense, useState } from "react"
-import { Plus, Settings2, Swords } from "lucide-react"
-import { Route, Routes, useNavigate } from "react-router-dom"
+import { Box, BrandImage, ExternalLink, Header, Link, Main, Nav, NavLink, Text } from "@/components/ui/layout"
 import { Button } from "@/components/ui/button"
-import ThemeSelector, { DEFAULT_THEMES } from "@/components/ui/theme-selector"
+import { Badge } from "@/components/ui/badge"
 import { DirectoryPage } from "./directory"
-import { AccountPage } from "./account"
+import { AccountDialog, AccountPage, type DialogAction } from "./account"
 import { type Session, useResource, write } from "./api"
 import { translator } from "./i18n"
-import { applyLocale, applyTheme, localeKey, preferredLocale, preferredTheme, themeKey, type Theme } from "./preferences"
+import { applyLocale, applyTheme, localeKey, preferredLocale, preferredTheme, themeKey } from "./preferences"
 import { Pending } from "./shared"
 
 const DetailPage = lazy(() => import("./detail"))
 const StatsPage = lazy(() => import("./statistics"))
+
+const directActions = new Map<string, DialogAction>([
+  ["/account/add", "add"], ["/account/sign-in", "sign-in"], ["/account/sign-up", "sign-up"],
+])
 
 export function App() {
   const [locale, setLocale] = useState(preferredLocale)
   const [theme, setTheme] = useState(preferredTheme)
   const [session, setSession] = useState<Session>()
   const [accountError, setAccountError] = useState(false)
+  const [dialog, setDialog] = useState<{ action: DialogAction; addAfter: boolean }>()
+  const opener = useRef<HTMLElement>(null)
   const load = useResource<Session>("/session")
   const active = session ?? load.data
   const t = translator(locale)
   const ui = { t, locale }
   const navigate = useNavigate()
+  const location = useLocation()
+  const direct = directActions.get(location.pathname)
+  const action = dialog?.action ?? direct
+  const next = new URLSearchParams(location.search).get("next")
+  const addAfter = dialog?.addAfter ?? (action === "add" || next === "add")
+  const account = { ...ui, session: active, resetSession: load.retry, sessionError: load.error }
 
   async function signOut() {
     try {
@@ -39,45 +48,64 @@ export function App() {
     }
   }
 
-  function changeTheme(value: string) {
-    const selected = value as Theme
+  function changeTheme() {
+    const selected = theme === "dark" ? "light" : "dark"
     localStorage.setItem(themeKey, selected)
     setTheme(selected)
     applyTheme(selected)
   }
 
+  function changeLocale() {
+    const selected = locale === "en" ? "pl" : "en"
+    localStorage.setItem(localeKey, selected)
+    setLocale(selected)
+    applyLocale(selected)
+  }
+
+  function openDialog(action: DialogAction, addAfter: boolean) {
+    opener.current = document.activeElement as HTMLElement
+    setDialog({ action, addAfter })
+  }
+
+  function dismiss(path?: string) {
+    setDialog(undefined)
+    if (path || direct) navigate(path ?? "/", { replace: !!direct })
+  }
+
+  function signedIn(value: Session) {
+    setSession(value)
+    if (addAfter) setDialog({ action: "add", addAfter: true })
+    else dismiss(next === "listings" ? "/account/listings" : undefined)
+  }
+
+  const directory = <DirectoryPage {...ui} onAdd={() => openDialog("add", true)} />
+
   return <>
     <ExternalLink className="skip" href="#content">{t("skip")}</ExternalLink>
     <Header className="site-header">
-      <Box className="frame header-grid">
-        <Link className="brand" to="/"><Inline className="mark"><Swords size={19} aria-hidden="true" /></Inline> OTS List</Link>
+      <Box className="frame header-row">
+        <Link className="brand" to="/"><BrandImage />OTS List</Link>
         <Nav className="navigation" aria-label={t("directory")}>
           <NavLink to="/" end>{t("directory")}</NavLink>
           <NavLink to="/statistics">{t("stats")}</NavLink>
+          {active?.demo && <Badge variant="outline" className="demo-label">{t("demo")}</Badge>}
         </Nav>
+        <Box className="preferences">
+            <Button type="button" variant="ghost" size="icon-sm" onClick={changeTheme} aria-label={t(theme === "dark" ? "useLight" : "useDark")}>
+              {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={changeLocale} aria-label={t("changeLanguage")}>
+              {locale === "en" ? "PL" : "EN"}
+            </Button>
+        </Box>
         <Box className="actions">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="icon" aria-label={t("appearance")}><Settings2 size={17} aria-hidden="true" /></Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="appearance-menu" aria-label={t("appearance")}>
-              <Label className="appearance-language">{t("language")}
-                <NativeSelect value={locale} onChange={(event) => {
-                  const value = event.target.value as "en" | "pl"
-                  localStorage.setItem(localeKey, value)
-                  setLocale(value)
-                  applyLocale(value)
-                }}><NativeSelectOption value="en">English</NativeSelectOption><NativeSelectOption value="pl">Polski</NativeSelectOption></NativeSelect>
-              </Label>
-              <ThemeSelector aria-label={t("theme")} value={theme} onChange={changeTheme}
-                themes={DEFAULT_THEMES.map((option) => ({ ...option, label: t(option.value as Theme) }))} />
-            </PopoverContent>
-          </Popover>
           {active?.email ? <>
-            <Link className="header-session" to="/account/listings">{t("myServers")}</Link>
-            <Button variant="ghost" className="sign-out" onClick={signOut}>{t("signOut")}</Button>
-          </> : <Link className="header-session" to="/account/sign-in">{t("signIn")}</Link>}
-          <Button asChild className="add-button"><Link to="/account/add"><Plus size={17} aria-hidden="true" />{t("add")}</Link></Button>
+            <Button variant="ghost" size="sm" asChild><Link to="/account/listings">{t("myServers")}</Link></Button>
+            <Button variant="outline" size="sm" onClick={signOut}>{t("signOut")}</Button>
+          </> : <>
+            <Button variant="ghost" size="sm" onClick={() => openDialog("sign-in", false)}>{t("signIn")}</Button>
+            <Button size="sm" onClick={() => openDialog("sign-up", false)}>{t("signUp")}</Button>
+          </>}
         </Box>
       </Box>
     </Header>
@@ -85,16 +113,24 @@ export function App() {
       {accountError && <Alert><AlertDescription>{t("failed")}</AlertDescription></Alert>}
       <Suspense fallback={<Pending t={t} />}>
         <Routes>
-          <Route index element={<DirectoryPage {...ui} />} />
+          <Route index element={directory} />
           <Route path="servers/:id" element={<DetailPage {...ui} />} />
           <Route path="statistics" element={<StatsPage {...ui} />} />
-          <Route path="account/:action" element={<AccountPage {...ui} session={active} resetSession={load.retry} sessionError={load.error} onSession={setSession} />} />
+          <Route path="account/add" element={directory} />
+          <Route path="account/sign-in" element={directory} />
+          <Route path="account/sign-up" element={directory} />
+          <Route path="account/:action" element={<AccountPage {...account} />} />
           <Route path="*" element={<Text className="message">{t("not_found")}</Text>} />
         </Routes>
       </Suspense>
     </Main>
-    <Footer className="frame footer">
-      <Button variant="link" asChild><ExternalLink href="https://www.rareui.com/">{t("attribution")}</ExternalLink></Button>
-    </Footer>
+    {action && <AccountDialog
+      {...account} action={action}
+      onClose={() => dismiss()}
+      onClosed={() => opener.current?.focus()}
+      onNavigate={dismiss}
+      onSignedIn={signedIn}
+      onSwitch={(mode) => setDialog({ action: mode, addAfter })}
+    />}
   </>
 }

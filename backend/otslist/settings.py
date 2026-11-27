@@ -46,10 +46,13 @@ TEMPLATES = [
         },
     }
 ]
+DEMO = os.environ.get("OTS_DEMO") == "1"
+DATA_DIR = Path(os.environ.get("OTS_DATA_DIR", BASE_DIR))
+DATABASE_PATH = DATA_DIR / "demo.sqlite3" if DEMO else os.environ.get("OTS_DB", DATA_DIR / "otslist.sqlite3")
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": os.environ.get("OTS_DB", BASE_DIR / "db.sqlite3"),
+        "NAME": DATABASE_PATH,
         "OPTIONS": {
             "timeout": 10,
             "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
@@ -97,6 +100,7 @@ USE_TZ = True
 TIME_ZONE = "UTC"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+BRAND_FILE = Path(os.environ.get("OTS_BRAND_FILE", BASE_DIR.parent / "frontend" / "public" / "brand.svg"))
 WHITENOISE_ROOT = os.environ.get("OTS_WEB_ROOT", str(BASE_DIR.parent / "frontend" / "dist"))
 WHITENOISE_IMMUTABLE_FILE_TEST = r"/assets/[^/]+-[a-zA-Z0-9_-]{8,}\."
 STORAGES = {
