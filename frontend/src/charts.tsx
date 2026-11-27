@@ -23,12 +23,27 @@ function useChartFormat(locale: Ui["locale"], range: HistoryRange) {
 
 type ChartFormat = ReturnType<typeof useChartFormat>
 
+function shareColors(keys: readonly string[]) {
+  const categories = [...new Set(keys.filter((key) => key.startsWith("value:")))]
+  return new Map([
+    ["other", "var(--chart-other)"], ["unreported", "var(--chart-unreported)"], ["untracked", "var(--chart-untracked)"],
+    ...categories.map((key, index) => [key, `var(--chart-category-${index + 1})`] as const),
+  ])
+}
+
+const pvpColors = shareColors(pvpTypes.map((key) => `value:${key}`))
+const versionKey = (version: string | null) => version ? `value:${version}` : version === null ? "other" : "unreported"
+
 export default function ChartsPage({ t, locale }: Ui) {
   const [range, setRange] = useState<HistoryRange>("7d")
   const timeline = useResource<ChartHistory>(`/charts?range=${range}`)
   const popularity = useResource<Popularity>("/charts/popularity")
   const daily = useResource<DailyMovers>("/charts/movers")
   const format = useChartFormat(locale, range)
+  const clientColors = shareColors([
+    ...(popularity.data?.client.map(({ name }) => versionKey(name)) ?? []),
+    ...(timeline.data?.clientHistory.series ?? []),
+  ])
 
   return <>
     <PageHeader title={t("charts")} actions={<ButtonGroup aria-label={t("chartRange")}>
@@ -47,10 +62,10 @@ export default function ChartsPage({ t, locale }: Ui) {
         <ReliabilityPanel range={range} format={format} t={t} />
       </PageSection>
       <PageSection id="popularity" title={t("popularity")} description={<Text>{t("nowData")}</Text>}>
-        <Loaded load={popularity} t={t}>{(data) => <PlayerPopularity data={data} format={format} t={t} />}</Loaded>
+        <Loaded load={popularity} t={t}>{(data) => <PlayerPopularity data={data} clientColors={clientColors} format={format} t={t} />}</Loaded>
         <PageSection level={3} title={t("historicalShare")}>
           <Loaded load={timeline} t={t}>{({ clientHistory, pvpHistory }) =>
-            <PopularityHistory client={clientHistory} pvp={pvpHistory} format={format} t={t} />}</Loaded>
+            <PopularityHistory client={clientHistory} pvp={pvpHistory} clientColors={clientColors} format={format} t={t} />}</Loaded>
         </PageSection>
       </PageSection>
       <PageSection id="discord" title={t("discordCommunity")}>
@@ -79,6 +94,7 @@ function Activity({ points, range, format, t, locale }: Ui & { points: ActivityP
     <Text className="chart-summary">{t("observedActivity")}</Text>
     {range !== "24h" && <PageSection level={3} title={t("typicalActivity")} description={<Text>{t("localTime")}</Text>}>
       <ActivityHeatmap label={t("typicalActivity")} points={points} locale={locale} observation={t("observations")} averageLabel={t("averagePlayers")} missing={t("checkMissing")}
+        scale={[t("fewerPlayers"), t("morePlayers")]}
         days={Array.from({ length: 7 }, (_, index) => weekdays(Date.UTC(2026, 0, 5 + index)))} />
     </PageSection>}
   </>
@@ -147,14 +163,18 @@ function ServerChecks({ id, range, format, t }: { id: number; range: HistoryRang
   </>}</Loaded>
 }
 
-function PlayerPopularity({ data, format, t }: { data: Popularity; format: ChartFormat; t: Ui["t"] }) {
+function PlayerPopularity({ data, clientColors, format, t }: { data: Popularity; clientColors: Map<string, string>; format: ChartFormat; t: Ui["t"] }) {
   const { total, client, pvp, worlds, otherPlayers } = data
   if (!total) return <Text className="chart-summary">{t("noOnlinePlayers")}</Text>
   const share = (value: number) => format.percent(value / total)
   const clientRows = client.map(({ name, players }) => ({
-    id: JSON.stringify(name), name: name === null ? t("otherClients") : name || t("unknownChartCategory"), value: players,
+    id: versionKey(name), name: name === null ? t("otherClients") : name || t("unknownChartCategory"),
+    value: players, color: clientColors.get(versionKey(name))!,
   }))
-  const pvpRows = pvp.map(({ name, players }) => ({ id: name, name: t(name || "unknownChartCategory"), value: players }))
+  const pvpRows = pvp.map(({ name, players }) => ({
+    id: name, name: t(name || "unknownChartCategory"), value: players,
+    color: pvpColors.get(versionKey(name)),
+  }))
   const worldRows = worlds.map(({ id, name, players }) => ({ id, name, value: players, href: `/servers/${id}` }))
   return <>
     <Box className="chart-pair">
@@ -172,8 +192,8 @@ function PlayerPopularity({ data, format, t }: { data: Popularity; format: Chart
   </>
 }
 
-function PopularityHistory({ client, pvp, format, t }: {
-  client: ShareHistory; pvp: ShareHistory; format: ChartFormat; t: Ui["t"]
+function PopularityHistory({ client, pvp, clientColors, format, t }: {
+  client: ShareHistory; pvp: ShareHistory; clientColors: Map<string, string>; format: ChartFormat; t: Ui["t"]
 }) {
   if (!client.series.length && !pvp.series.length) return <Text className="chart-summary">{t("noShareHistory")}</Text>
   const name = (key: string, isPvp: boolean) => {
@@ -184,10 +204,12 @@ function PopularityHistory({ client, pvp, format, t }: {
     return isPvp ? t(pvpTypes.includes(value as Pvp) ? value as Pvp : "unknownChartCategory") : value
   }
   return <Box className="chart-pair">
-    {([{ data: client, key: "clientHistory" }, { data: pvp, key: "pvpHistory" }] as const).map(({ data, key }) =>
+    {([{ data: client, key: "clientHistory", colors: clientColors }, { data: pvp, key: "pvpHistory", colors: pvpColors }] as const).map(({ data, key, colors }) =>
       <PageSection key={key} level={3} title={t(key)}>
         {data.series.length ? <ShareTimeline points={data.points}
-          series={data.series.map((value) => ({ key: value, name: name(value, key === "pvpHistory") }))}
+          series={data.series.map((value) => ({
+            key: value, name: name(value, key === "pvpHistory"), color: colors.get(value) ?? "var(--muted-foreground)",
+          }))}
           title={t(key)} tick={format.tick} date={format.date} percent={format.percent} />
           : <Text className="chart-summary">{t("noShareHistory")}</Text>}
       </PageSection>)}

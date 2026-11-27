@@ -26,6 +26,8 @@ const copy = {
   drops: ["Biggest drops", "Największe spadki"],
   noDrops: ["No comparable drops in this range.", "Brak porównywalnych spadków w tym zakresie."],
   averagePlayers: ["Average players", "Średnia liczba graczy"],
+  fewerPlayers: ["Fewer players", "Mniej graczy"],
+  morePlayers: ["More players", "Więcej graczy"],
   netMovers: ["Net movers", "Zmiany netto"],
   flatMovers: ["Comparable player counts stayed level.", "Porównywalna liczba graczy pozostała bez zmian."],
   sparseMovers: ["Too few successful checks to compare the two days.", "Za mało udanych kontroli do porównania dwóch dni."],

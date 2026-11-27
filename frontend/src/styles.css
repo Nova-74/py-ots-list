@@ -5,6 +5,21 @@
 :root {
   --chart-green: var(--color-emerald-800);
   --chart-red: var(--color-red-700);
+  --chart-category-1: var(--color-emerald-700);
+  --chart-category-2: var(--color-sky-700);
+  --chart-category-3: var(--color-amber-700);
+  --chart-category-4: var(--color-violet-700);
+  --chart-category-5: var(--color-cyan-700);
+  --chart-category-6: var(--color-lime-700);
+  --chart-category-7: var(--color-pink-700);
+  --chart-category-8: var(--color-orange-800);
+  --chart-category-9: var(--color-indigo-800);
+  --chart-category-10: var(--color-teal-800);
+  --chart-other: var(--color-neutral-700);
+  --chart-unreported: var(--color-neutral-600);
+  --chart-untracked: var(--color-neutral-500);
+  --heatmap-low: var(--color-teal-100);
+  --heatmap-high: var(--color-emerald-700);
   color-scheme: light;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -29,6 +44,21 @@
 .dark {
   --chart-green: var(--color-emerald-600);
   --chart-red: var(--color-red-400);
+  --chart-category-1: var(--color-emerald-500);
+  --chart-category-2: var(--color-sky-400);
+  --chart-category-3: var(--color-amber-400);
+  --chart-category-4: var(--color-violet-400);
+  --chart-category-5: var(--color-cyan-500);
+  --chart-category-6: var(--color-lime-500);
+  --chart-category-7: var(--color-pink-400);
+  --chart-category-8: var(--color-orange-600);
+  --chart-category-9: var(--color-indigo-500);
+  --chart-category-10: var(--color-teal-600);
+  --chart-other: var(--color-neutral-300);
+  --chart-unreported: var(--color-neutral-400);
+  --chart-untracked: var(--color-neutral-500);
+  --heatmap-low: var(--color-teal-950);
+  --heatmap-high: var(--color-emerald-400);
   color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);

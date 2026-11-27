@@ -175,8 +175,13 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .activity-heatmap th { color: var(--muted-foreground); white-space: nowrap; }
 .activity-heatmap td { padding: 0; }
 .activity-heatmap .heatmap-cell { display: block; width: 100%; height: 14px; padding: 0; border-radius: 3px; background: var(--muted); }
-.activity-heatmap .heatmap-cell[data-observed=true] { background: var(--chart-green); }
-.activity-heatmap .heatmap-cell:is(:hover, :focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; opacity: 1 !important; }
+.activity-heatmap .heatmap-cell[data-observed=true] { background: color-mix(in oklch, var(--heatmap-high) var(--activity), var(--heatmap-low)); }
+.activity-heatmap .heatmap-cell:is(:hover, :focus-visible, [data-state$="open"]) { outline: 2px solid var(--ring); outline-offset: 1px; }
+.activity-heatmap-key { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: var(--muted-foreground); font-size: .75rem; padding-top: 8px; }
+.activity-heatmap-key > [aria-hidden] { width: 64px; height: 7px; border-radius: 2px; background: linear-gradient(90deg in oklch, var(--heatmap-low), var(--heatmap-high)); }
+@media (pointer: coarse) {
+  .activity-heatmap .heatmap-cell { height: 24px; }
+}
 .chart-tooltip-popover { position: relative; z-index: 35; }
 .chart-tooltip { display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(17rem, calc(100vw - 2rem)); border: 1px solid var(--border); background: var(--popover); color: var(--popover-foreground); border-radius: 6px; padding: 7px 10px; font-size: .75rem; box-shadow: 0 4px 12px oklch(0 0 0 / 16%); }
 .chart-tooltip-title { font-weight: 600; }
