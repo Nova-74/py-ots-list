@@ -9,13 +9,12 @@ from django.utils.timezone import now
 
 from .demo import BY_HOST
 from .discord import invite_data
-from .models import RateWindow, Sample, Server
+from .models import RateWindow, Sample, Server, public_pvp
 from .status import StatusError, probe
 
 POLL_INTERVAL = timedelta(minutes=5)
 STALE_AFTER = timedelta(minutes=15)
 RETENTION = timedelta(days=30)
-PVP_TYPES = ("open", "optional", "hardcore", "retro", "fun")
 
 
 class ApiError(ValueError):
@@ -58,7 +57,7 @@ def serialize(server, current_time, owner=False):
         "host": server.host,
         "port": server.port,
         "country": server.country,
-        "pvp": server.pvp,
+        "pvp": public_pvp(server.pvp),
         "client": server.client,
         "engine": server.engine,
         "website": server.website,
@@ -122,7 +121,7 @@ def record(server_id, result, checked_at):
         at=checked_at,
         players=result.players if result else None,
         client=result.client if result else None,
-        pvp=server.pvp if result else None,
+        pvp=public_pvp(server.pvp) if result else None,
     )
 
 

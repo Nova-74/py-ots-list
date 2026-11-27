@@ -96,6 +96,10 @@ describe("directory and preferences", () => {
     routes["/api/servers?sort=uptime&direction=desc&q=Missing"] = empty
     visit()
     await screen.findByRole("link", { name: server.name })
+    expect(screen.queryByRole("columnheader", { name: "Status" })).not.toBeInTheDocument()
+    const offline = screen.getByRole("row", { name: /Bare Fixture/ })
+    expect(offline).toHaveAttribute("data-status", "offline")
+    expect(within(offline).getByText("Offline")).toHaveClass("sr-only")
     expect(screen.getByText("[2001:4860::8888]:7171")).toBeVisible()
     expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled()
     click("Next")

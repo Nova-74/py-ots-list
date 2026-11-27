@@ -10,12 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Directory, useResource } from "./api"
 import { pvpTypes, region, type Key } from "./i18n"
-import { address, Loaded, ServerStatus, Totals, type Ui } from "./shared"
+import { address, Loaded, Totals, type Ui } from "./shared"
 
 const columns = [
   { name: "name", defaultDirection: "asc" },
   { name: "players", defaultDirection: "desc" },
-  { name: "status", defaultDirection: "asc" },
   { name: "uptime", defaultDirection: "desc" },
   { name: "client", defaultDirection: "asc" },
   { name: "country", defaultDirection: "asc" },
@@ -131,10 +130,9 @@ export function DirectoryPage({ t, locale }: Ui) {
               </TableHead>
             })}
           </TableRow></TableHeader>
-          <TableBody>{data.items.map((server) => <TableRow key={server.id}>
-            <TableCell><Link className="server-link" to={`/servers/${server.id}`}>{server.name}</Link><Caption>{address(server)}</Caption></TableCell>
+          <TableBody>{data.items.map((server) => <TableRow key={server.id} data-status={server.status}>
+            <TableCell><Link className="server-link" to={`/servers/${server.id}`}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
             <TableCell className="number">{server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption></TableCell>
-            <TableCell><ServerStatus server={server} t={t} /></TableCell>
             <TableCell className="number">{server.uptime.toLocaleString(locale)}%</TableCell><TableCell>{server.client || "—"}</TableCell>
             <TableCell>{server.country ? region(locale, server.country) : "—"}</TableCell>
             <TableCell>{server.pvp ? t(server.pvp) : "—"}</TableCell><TableCell>{server.experience || "—"}</TableCell>

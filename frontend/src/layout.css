@@ -126,6 +126,8 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .directory-results th[aria-sort] .sort-header { color: var(--foreground); }
 .directory-results .sort-header svg { width: 12px; height: 12px; }
 .directory-results th:not([aria-sort]) .sort-header svg { opacity: .55; }
+.directory-results tr[data-status=offline] { color: color-mix(in oklch, var(--foreground) 62%, transparent); }
+.directory-results tr[data-status=offline]:is(:hover, :focus-within) { color: var(--foreground); }
 [data-slot=table] td { padding: 10px 12px; }
 [data-slot=table] td:first-child { width: 31%; min-width: 134px; white-space: normal; }
 .server-link { font-weight: 600; overflow-wrap: anywhere; }

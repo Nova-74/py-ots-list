@@ -27,7 +27,14 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         assert Server.objects.filter(online=False).count() == 2
         count = Sample.objects.count()
         assert count > 10_000
+        wildbranch = Server.objects.get(host="wildbranch.example")
+        assert wildbranch.pvp == ""
+        Server.objects.filter(pk=wildbranch.pk).update(pvp="fun")
+        Sample.objects.filter(server=wildbranch, players__isnull=False).update(pvp="fun")
         call_command("seed_demo")
+        wildbranch.refresh_from_db()
+        assert wildbranch.pvp == ""
+        assert not Sample.objects.filter(server=wildbranch, pvp="fun").exists()
         assert Sample.objects.count() == count
         listing = client.get("/api/servers", {"country": "PL"}).json()
         assert {row["name"] for row in listing["items"]} == {"Valewatch", "Ironvale", "Silver Fen"}

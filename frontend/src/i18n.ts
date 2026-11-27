@@ -146,7 +146,6 @@ const copy = {
   optional: ["Optional PvP", "Opcjonalne PvP"],
   hardcore: ["Hardcore PvP", "Hardcore PvP"],
   retro: ["Retro PvP", "Retro PvP"],
-  fun: ["Fun", "Fun"],
   failed: ["Could not complete the request.", "Nie udało się wykonać żądania."],
   invalid_input: ["Check the form and try again.", "Sprawdź formularz i spróbuj ponownie."],
   invalid_email: ["Enter a valid email address.", "Podaj poprawny adres e-mail."],
@@ -167,7 +166,7 @@ const copy = {
 } as const
 
 export type Key = keyof typeof copy
-export const pvpTypes = ["open", "optional", "hardcore", "retro", "fun"] as const
+export const pvpTypes = ["open", "optional", "hardcore", "retro"] as const
 export type Pvp = typeof pvpTypes[number]
 
 export function translator(locale: Locale) {

@@ -39,8 +39,8 @@ from django.views.decorators.http import require_safe
 
 from .analytics import RANGES, chart_data, latest_checks, span
 from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
-from .models import Account, DiscordSample, Sample, Server
-from .services import PVP_TYPES, STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
+from .models import PVP_TYPES, Account, DiscordSample, Sample, Server
+from .services import STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
 from .status import StatusError, normalize_host, probe
 
 logger = logging.getLogger(__name__)
@@ -251,13 +251,15 @@ def directory(request):
     current_time = now()
     base = public_servers()
     online = fresh(current_time)
-    rows = base.select_related("discord_invite__guild")
+    rows = base.select_related("discord_invite__guild").alias(
+        sort_pvp=Case(When(pvp__in=PVP_TYPES, then=F("pvp"))),
+    )
     cutoff = current_time - STALE_AFTER
     query = request.GET.get("q", "").strip()[:120]
     if query:
         rows = rows.filter(Q(name__icontains=query) | Q(host__icontains=query))
-    for field in ("country", "pvp", "client"):
-        value = request.GET.get(field, "")[:32]
+    for name, field in (("country", "country"), ("pvp", "sort_pvp"), ("client", "client")):
+        value = request.GET.get(name, "")[:32]
         if value:
             rows = rows.filter(**{field: value})
     status = request.GET.get("status")
@@ -304,7 +306,6 @@ def directory(request):
             default=Value(0),
         ),
         sort_client=client_version,
-        sort_pvp=NullIf("pvp", Value("")),
         sort_discord=Case(
             When(
                 discord_invite__status="verified",

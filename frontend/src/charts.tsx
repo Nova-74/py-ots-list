@@ -209,7 +209,7 @@ function PopularityHistory({ client, pvp, format, t }: {
     if (key === "unreported") return t("unknownChartCategory")
     if (key === "other") return t("otherClients")
     const value = key.slice("value:".length)
-    return isPvp && pvpTypes.includes(value as Pvp) ? t(value as Pvp) : value
+    return isPvp ? t(pvpTypes.includes(value as Pvp) ? value as Pvp : "unknownChartCategory") : value
   }
   return <Box className="chart-pair">
     {([{ data: client, key: "clientHistory" }, { data: pvp, key: "pvpHistory" }] as const).map(({ data, key }) =>

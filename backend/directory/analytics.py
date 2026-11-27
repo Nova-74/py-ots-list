@@ -4,6 +4,8 @@ from itertools import groupby
 
 from django.db import connection
 
+from .models import public_pvp
+
 RANGES = {"24h": 1, "7d": 7, "30d": 30}
 
 
@@ -111,7 +113,7 @@ def chart_data(end, period):
                 values[(bucket - stamps.start) // interval] = players
                 if players:
                     clients.setdefault(bucket, Counter())[client] += players
-                    pvps.setdefault(bucket, Counter())[pvp] += players
+                    pvps.setdefault(bucket, Counter())[None if pvp is None else public_pvp(pvp)] += players
         change, surge = movement(values[:-1], window, stamps)
         server = {"server_id": server_id, "name": name}
         if change is not None:

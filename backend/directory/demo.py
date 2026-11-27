@@ -49,7 +49,7 @@ WORLDS = (
     World("Frostmere", "frostmere.example", "SE", "retro", "7.40", 121, 420, "2x"),
     World("Ironvale", "ironvale.example", "PL", "retro", "8.60", 98, 450, "7x"),
     World("Cinderbrook", "cinderbrook.example", "GB", "optional", "15.25", 76, 350, "4x"),
-    World("Wildbranch", "wildbranch.example", "BR", "fun", "8.60", 54, 250, "50x"),
+    World("Wildbranch", "wildbranch.example", "BR", "", "8.60", 54, 250, "50x"),
     World("North Lantern", "north-lantern.example", "CA", "open", "10.98", 38, 180, "3x"),
     World("Old Harbour", "old-harbour.example", "GB", "retro", "7.40", 27, 125, "2x"),
     World("Silver Fen", "silver-fen.example", "PL", "optional", "15.25", 0, 320, "5x"),
@@ -67,6 +67,9 @@ def active_players(base, stamp):
 
 @transaction.atomic
 def seed_demo(stamp):
+    demo_worlds = Server.objects.filter(host__in=BY_HOST, port=7171)
+    Sample.objects.filter(server__in=demo_worlds, pvp="fun").update(pvp="")
+    demo_worlds.filter(pvp="fun").update(pvp="")
     owner, _ = Account.objects.get_or_create(email="samples@ots-list.example")
     for index, world in enumerate(WORLDS):
         status = world.status(stamp)

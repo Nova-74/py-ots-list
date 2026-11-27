@@ -1,6 +1,12 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
+PVP_TYPES = ("open", "optional", "hardcore", "retro")
+
+
+def public_pvp(value):
+    return value if value in PVP_TYPES else ""
+
 
 class AccountManager(BaseUserManager):
     def create_user(self, email, password=None, **fields):

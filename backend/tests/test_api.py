@@ -467,10 +467,20 @@ def test_chart_popularity_weights_categories_by_fresh_players(client, monkeypatc
     assert [(group["name"], group["players"]) for group in result["pvp"]] == [
         ("open", 155),
         ("optional", 95),
+        ("", 30),
         ("retro", 30),
-        ("fun", 20),
-        ("", 10),
     ]
+
+    retired = Server.objects.get(client="8.60")
+    Sample.objects.filter(server=retired).update(pvp="fun", players=20)
+    assert client.get(f"/api/servers/{retired.id}").json()["pvp"] == ""
+    assert client.get("/api/servers", {"pvp": "fun"}).json()["items"] == []
+    history = client.get("/api/charts").json()["pvpHistory"]
+    assert "value:fun" not in history["series"]
+    assert history["points"][-1]["players"]["unreported"] == 20
+    client.force_login(owner)
+    response = send(client, f"/api/servers/{retired.id}/manage", {"pvp": "fun"}, method="patch")
+    assert response.status_code == 400
 
 
 def test_worker_loss_recovery_and_pruning(transactional_db, monkeypatch):
