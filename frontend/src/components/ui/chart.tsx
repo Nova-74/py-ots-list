@@ -1,4 +1,7 @@
 import { Area, AreaChart, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { useState } from "react"
+import { Tooltip as HeatTooltip } from "radix-ui"
+import { Button } from "./button"
 import { Link } from "react-router-dom"
 
 type Props = {
@@ -75,7 +78,7 @@ export function DivergingChart({ label, rows, format }: {
 }) {
   const max = Math.max(...rows.map(({ value }) => Math.abs(value)))
   return <div className="movers-plot" role="list" aria-label={label}>
-    {rows.map(({ id, href, name, value }) => <div className="movers-row" role="listitem" key={id}>
+    {rows.map(({ id, href, name, value }) => <div className="movers-row" role="listitem" key={id} data-gain={value > 0}>
       <Link to={href!}>{name}</Link>
       <div className="movers-track" aria-hidden="true">
         <div data-loss={value < 0} style={{ width: `${Math.abs(value) / max * 50}%` }} />
@@ -85,9 +88,13 @@ export function DivergingChart({ label, rows, format }: {
   </div>
 }
 
-export function ActivityHeatmap({ label, days, observation, points, locale }: {
-  label: string; days: string[]; observation: string; points: { at: number; players: number | null }[]; locale: string
+const heatmapDirections: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
+
+export function ActivityHeatmap({ label, days, observation, points, locale, averageLabel, missing }: {
+  label: string; days: string[]; observation: string; averageLabel: string; missing: string
+  points: { at: number; players: number | null }[]; locale: string
 }) {
+  const [focused, setFocused] = useState(0)
   const cells = Array.from({ length: 24 }, () => Array.from({ length: 7 }, () => ({ total: 0, count: 0 })))
   for (const point of points) {
     if (point.players === null) continue
@@ -98,17 +105,40 @@ export function ActivityHeatmap({ label, days, observation, points, locale }: {
   }
   const max = Math.max(1, ...cells.flat().map(({ total, count }) => total / (count || 1)))
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
-  return <table className="activity-heatmap" aria-label={label}>
-    <thead><tr><td /><>{days.map((day) => <th scope="col" key={day}>{day}</th>)}</></tr></thead>
-    <tbody>{cells.map((row, hour) => <tr key={hour}>
-      <th scope="row">{String(hour).padStart(2, "0")}:00</th>
-      {row.map(({ total, count }, day) => {
-        const text = count ? `${format.format(total / count)} · ${count} ${observation}` : "—"
-        return <td key={day} data-observed={Boolean(count)} aria-label={text} title={text}
-          style={{ opacity: count ? 0.2 + 0.8 * total / count / max : 1 }} />
-      })}
-    </tr>)}</tbody>
-  </table>
+  return <HeatTooltip.Provider delayDuration={100}>
+    <table className="activity-heatmap" aria-label={label} onKeyDown={(event) => {
+      const step = heatmapDirections[event.key]
+      if (!step) return
+      event.preventDefault()
+      const next = Math.min(167, Math.max(0, focused + step))
+      event.currentTarget.querySelector<HTMLButtonElement>(`[data-cell="${next}"]`)!.focus()
+    }}>
+      <thead><tr><td />{days.map((day) => <th scope="col" key={day}>{day}</th>)}</tr></thead>
+      <tbody>{cells.map((row, hour) => {
+        const time = `${String(hour).padStart(2, "0")}:00`
+        return <tr key={hour}><th scope="row">{time}</th>
+          {row.map(({ total, count }, day) => {
+            const id = hour * 7 + day
+            const heading = `${days[day]} · ${time}`
+            const text = count ? `${averageLabel} ${format.format(total / count)} · ${observation} ${format.format(count)}` : missing
+            return <td key={day}>
+              <HeatTooltip.Root>
+                <HeatTooltip.Trigger asChild>
+                  <Button type="button" variant="ghost" className="heatmap-cell" data-cell={id}
+                    aria-label={`${heading}, ${text}`} tabIndex={focused === id ? 0 : -1}
+                    onFocus={() => setFocused(id)} data-observed={Boolean(count)}
+                    style={{ opacity: count ? 0.24 + 0.76 * total / count / max : 1 }} />
+                </HeatTooltip.Trigger>
+                <HeatTooltip.Portal><HeatTooltip.Content className="heatmap-tooltip" sideOffset={6}>
+                  <span>{heading}</span><small>{text}</small>
+                </HeatTooltip.Content></HeatTooltip.Portal>
+              </HeatTooltip.Root>
+            </td>
+          })}
+        </tr>
+      })}</tbody>
+    </table>
+  </HeatTooltip.Provider>
 }
 
 export function CheckStrip({ label, states, points, date }: {

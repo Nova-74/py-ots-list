@@ -7,6 +7,7 @@ from django.db import connection
 from .models import public_pvp
 
 RANGES = {"24h": 1, "7d": 7, "30d": 30}
+HOUR = 3600
 
 
 def span(end, period):
@@ -54,11 +55,13 @@ def movement(values, window, stamps):
     averages = [average(index) for index in range(len(values) - window + 1)]
     first, last = averages[0], averages[-1]
     net = round(last - first) if first is not None and last is not None else None
-    best = None
+    best, drop = None, 0.0
     for index, before in enumerate(averages[:-window]):
         after = averages[index + window]
         if before is None or after is None:
             continue
+        if before > 0 and after < before:
+            drop = min(drop, round(after / before - 1, 3))
         change = round(after - before)
         if change > 0 and (best is None or change > best["change"]):
             best = {
@@ -67,7 +70,33 @@ def movement(values, window, stamps):
                 "after": round(after, 1),
                 "at": stamps[index + window] * 1000,
             }
-    return net, best
+    return net, best, drop
+
+
+def daily_movers(end):
+    end = end.replace(minute=0, second=0, microsecond=0)
+    middle = end - timedelta(days=1)
+    start = middle - timedelta(days=1)
+    boundary = int(middle.timestamp())
+    gains, losses = [], []
+    comparable = 0
+    checks = latest_checks(start, end - timedelta(microseconds=1), HOUR)
+    for (server_id, name), rows in groupby(checks, key=lambda row: row[:2]):
+        previous, latest = [], []
+        for _, _, bucket, players, _, _ in rows:
+            if players is not None:
+                (previous if bucket < boundary else latest).append(players)
+        if len(previous) < 12 or len(latest) < 12 or not sum(previous):
+            continue
+        comparable += 1
+        change = round((sum(latest) / len(latest)) / (sum(previous) / len(previous)) - 1, 3)
+        if change:
+            (gains if change > 0 else losses).append({"server_id": server_id, "name": name, "change": change})
+    return {
+        "comparable": comparable,
+        "gains": sorted(gains, key=lambda row: (-row["change"], row["server_id"]))[:5],
+        "losses": sorted(losses, key=lambda row: (row["change"], row["server_id"]))[:5],
+    }
 
 
 def share_history(stamps, bins, limit):
@@ -100,7 +129,7 @@ def chart_data(end, period):
     window = 12 if period == "24h" else 24
     totals = {}
     clients, pvps = {}, {}
-    gains, losses, surges = [], [], []
+    gains, losses, surges, drops = [], [], [], []
     comparable = 0
     for (server_id, name), rows in groupby(latest_checks(start, end, interval), key=lambda row: row[:2]):
         values = [None] * len(stamps)
@@ -114,7 +143,7 @@ def chart_data(end, period):
                 if players:
                     clients.setdefault(bucket, Counter())[client] += players
                     pvps.setdefault(bucket, Counter())[None if pvp is None else public_pvp(pvp)] += players
-        change, surge = movement(values[:-1], window, stamps)
+        change, surge, drop = movement(values[:-1], window, stamps)
         server = {"server_id": server_id, "name": name}
         if change is not None:
             comparable += 1
@@ -122,6 +151,8 @@ def chart_data(end, period):
                 (gains if change > 0 else losses).append({**server, "change": change})
         if surge:
             surges.append({**server, **surge})
+        if drop:
+            drops.append({**server, "change": drop})
     return {
         "points": [
             dict(
@@ -136,6 +167,7 @@ def chart_data(end, period):
         "gains": sorted(gains, key=lambda row: (-row["change"], row["server_id"]))[:5],
         "losses": sorted(losses, key=lambda row: (row["change"], row["server_id"]))[:5],
         "surges": sorted(surges, key=lambda row: (-row["change"], row["server_id"]))[:5],
+        "drops": sorted(drops, key=lambda row: (row["change"], row["server_id"]))[:5],
         "comparable": comparable,
         "clientHistory": share_history(stamps, clients, 5),
         "pvpHistory": share_history(stamps, pvps, 5),

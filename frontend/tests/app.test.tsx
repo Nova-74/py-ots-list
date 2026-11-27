@@ -282,20 +282,24 @@ describe("server information", () => {
       { at: at + 600000, players: 42, online: 5, checked: 5 },
     ]
     const emptyShare = { series: [], points: [] }
-    const emptyCharts = { points: [], gains: [], losses: [], surges: [], comparable: 0,
+    const emptyCharts = { points: [], drops: [],
       clientHistory: emptyShare, pvpHistory: emptyShare }
     const communities = [{ id: "11", name: "Atlas Community", members: 150 }, { id: "22", name: "Other Community", members: 80 }]
     routes["/api/charts?range=7d"] = {
-      ...emptyCharts, points, comparable: 1, losses: [{ server_id: 43, name: "Bare Fixture", change: -5 }],
-      surges: [{ server_id: 42, name: "Atlas Fixture", change: 26, before: 12, after: 38, at }],
+      ...emptyCharts, points, drops: [{ server_id: 42, name: "Atlas Fixture", change: -0.26 }],
       clientHistory: {
         series: ["value:15.25", "other", "unreported", "untracked"],
         points: [{ at, players: { "value:15.25": 28 } }, { at: at + 3600000, players: {} }],
       },
       pvpHistory: { series: ["value:open", "value:legacy"], points: [{ at, players: { "value:open": 4 } }] },
     }
-    routes["/api/charts?range=24h"] = { ...emptyCharts, points, comparable: 1, clientHistory: { series: ["value:15.25"], points: [{ at, players: { "value:15.25": 1 } }] } }
+    routes["/api/charts?range=24h"] = { ...emptyCharts, points, clientHistory: { series: ["value:15.25"], points: [{ at, players: { "value:15.25": 1 } }] } }
     routes["/api/charts?range=30d"] = emptyCharts
+    routes["/api/charts/movers"] = {
+      comparable: 2,
+      gains: [{ server_id: 42, name: "Atlas Fixture", change: 0.26 }],
+      losses: [{ server_id: 43, name: "Bare Fixture", change: -0.05 }],
+    }
     routes["/api/charts/reliability?range=7d"] = { items: [{ server_id: 42, name: "Atlas Fixture", attempts: 20, failures: 4 }] }
     routes["/api/charts/reliability?range=24h"] = routes["/api/charts/reliability?range=30d"] = { items: [] }
     routes["/api/charts/checks/42?range=7d"] = { points: [
@@ -317,14 +321,22 @@ describe("server information", () => {
     await screen.findByRole("heading", { name: "Charts" })
     expect(charts).toHaveAttribute("aria-current", "page")
     expect(await screen.findByRole("region", { name: "Responding servers" })).toBeVisible()
-    expect(screen.getByRole("table", { name: "Player activity by weekday and hour" })).toBeVisible()
-    const rail = within(screen.getByRole("navigation", { name: "On this page" }))
-    fireEvent.click(rail.getByRole("link", { name: "Reliability" }))
-    expect(rail.getByRole("link", { name: "Reliability" })).toHaveAttribute("aria-current", "location")
-    const movers = within(screen.getByRole("list", { name: "Net movers" }))
+    const heatmap = screen.getByRole("table", { name: "Player activity by weekday and hour" })
+    const [first, second] = within(heatmap).getAllByRole("button")
+    act(() => first.focus())
+    fireEvent.keyDown(first, { key: "Tab" })
+    expect(first).toHaveFocus()
+    fireEvent.keyDown(first, { key: "ArrowRight" })
+    expect(second).toHaveFocus()
+    expect(second).toHaveAttribute("tabindex", "0")
+    expect(screen.queryByRole("navigation", { name: "On this page" })).not.toBeInTheDocument()
+    const movers = within(await screen.findByRole("list", { name: "Net movers" }))
     expect(movers.getByRole("link", { name: "Bare Fixture" })).toHaveAttribute("href", "/servers/43")
-    expect(movers.getByText("-5")).toBeVisible()
-    expect(screen.getByText("+26")).toBeVisible()
+    expect(movers.getByText("-5%")).toBeVisible()
+    expect(movers.getByText("+26%")).toBeVisible()
+    const drops = within(screen.getByRole("list", { name: "Biggest drops" }))
+    expect(drops.getByText("-26%")).toBeVisible()
+    expect(drops.getByRole("listitem").querySelector(".ranked-track > div")).toHaveStyle({ width: "26%" })
     expect(screen.getByText("Untracked")).toBeVisible()
 
     const reliability = await screen.findByRole("button", { name: /Atlas Fixture.*20%/ })
@@ -345,31 +357,35 @@ describe("server information", () => {
     fireEvent.change(guild, { target: { value: "22" } })
     expect(await screen.findByText("No verified Discord counts available.")).toBeVisible()
     click("24h")
-    expect(await screen.findByText("Comparable player counts stayed level.")).toBeVisible()
+    expect(await screen.findByText("No comparable drops in this range.")).toBeVisible()
+    expect(movers.getByText("+26%")).toBeVisible()
     expect(screen.getByText("Five-minute intervals")).toBeVisible()
     click("30d")
     expect((await screen.findAllByText("No checks in this period.")).length).toBeGreaterThan(0)
-    expect(screen.getByText("Too few successful checks to compare both ends of this range.")).toBeVisible()
   })
 
   it("shows empty live charts before the first check", async () => {
-    routes["/api/charts?range=7d"] = { points: [], gains: [], losses: [], comparable: 0, surges: [],
+    routes["/api/charts?range=7d"] = { points: [], drops: [],
       clientHistory: { series: [], points: [] }, pvpHistory: { series: [], points: [] } }
     routes["/api/charts/popularity"] = { total: 0, client: [], pvp: [] }
+    routes["/api/charts/movers"] = { gains: [], losses: [], comparable: 0 }
     routes["/api/charts/reliability?range=7d"] = { items: [] }
     routes["/api/charts/discord?range=7d&guild="] = { communities: [], guild: null, points: [] }
     visit("/charts")
     expect((await screen.findAllByText("No checks in this period.")).length).toBeGreaterThan(0)
     expect(await screen.findByText("No players reported online.")).toBeVisible()
+    expect(screen.getByText("Too few successful checks to compare the two days.")).toBeVisible()
   })
 
   it("lists the whole population when five or fewer worlds account for all players", async () => {
     routes["/api/charts/popularity"] = { total: 10, client: [{ name: "15.25", players: 10 }],
       pvp: [{ name: "open", players: 10 }], worlds: [{ id: 42, name: "Atlas", players: 10 }], otherPlayers: 0 }
+    routes["/api/charts/movers"] = { gains: [], losses: [], comparable: 1 }
     visit("/charts")
     const worlds = within(await screen.findByRole("list", { name: "Where players are concentrated" }))
     expect(worlds.queryByText("Other worlds")).not.toBeInTheDocument()
     expect(worlds.getByText("100%")).toBeVisible()
+    expect(screen.getByText("Comparable player counts stayed level.")).toBeVisible()
   })
 
   it("shows a verified invite and approximate counts in the directory and detail", async () => {

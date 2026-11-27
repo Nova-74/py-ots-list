@@ -199,9 +199,11 @@ def test_reliability_distinguishes_checks_and_missing_intervals(client, monkeypa
 
 
 def test_surge_can_occur_while_net_declines_and_share_preserves_untracked():
-    net, surge = analytics.movement([50, 50, 10, 10, 80, 80, 5, 5], 2, range(8))
+    net, surge, drop = analytics.movement([50, 50, 10, 10, 80, 80, 5, 5], 2, range(8))
     assert net == -45
     assert surge == {"at": 4000, "before": 10.0, "after": 80.0, "change": 70}
+    assert drop == -0.938
+    assert analytics.movement([0, 0, 4, 4, 0, 0], 2, range(6))[2] == -1
     history = analytics.share_history(
         range(3),
         {

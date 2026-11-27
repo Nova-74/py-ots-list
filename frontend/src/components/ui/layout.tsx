@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react"
+import { cn } from "@/lib/utils"
 import { Link } from "react-router-dom"
 
 // Semantic layout and typography for composing shadcn/ui components.
@@ -16,6 +17,20 @@ export function PageHeader({ title, description, actions }: {
     <Box className="page-title"><h1>{title}</h1>{description}</Box>
     {actions}
   </header>
+}
+export function PageSection({ title, description, actions, level = 2, className, children, ...props }:
+  ComponentProps<"section"> & { title: string; description?: ReactNode; actions?: ReactNode; level?: 2 | 3 }) {
+  const Heading = level === 2 ? "h2" : "h3"
+  return <section {...props} aria-label={title} className={cn("page-section", className)} data-slot="page-section" data-level={level}>
+    <Box className="section-heading" data-slot="section-heading">
+      <Box>
+        <Heading>{title}</Heading>
+        {description}
+      </Box>
+      {actions}
+    </Box>
+    {children}
+  </section>
 }
 export function Subheading(props: ComponentProps<"h2">) { return <h2 {...props} /> }
 export function Text(props: ComponentProps<"p">) { return <p {...props} /> }

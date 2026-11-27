@@ -44,6 +44,9 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
   await expect(detailTitle.getByRole("heading", { name: "Atlas Test World" })).toBeVisible()
   await expect(detailTitle.getByRole("link", { name: "Back to directory" })).toBeVisible()
   await expect(detailTitle).toHaveCSS("margin-bottom", "24px")
+  const detailSection = page.locator('[data-slot="page-section"]')
+  await expect(detailSection).toHaveCSS("padding-top", "20px")
+  await expect(detailSection.locator('[data-slot="section-heading"]')).toHaveCSS("margin-bottom", "12px")
   await expect(page.getByText("atlas.example:23151")).toBeVisible()
   await expect(page.getByText(/Successful samples: 1/)).toBeVisible()
   await expect(page.locator(".recharts-line-dot")).toBeVisible()
@@ -106,6 +109,8 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
   await page.getByRole("link", { name: "Statistics" }).click()
   await expect(page.locator('[data-slot="gooey-nav"] a[aria-current="page"]')).toHaveText("Statistics")
   await expect(page.getByText("Canary 3.0")).toBeVisible()
+  await expect(page.locator(".breakdowns")).toHaveCSS("column-gap", "48px")
+  await expect(page.locator('[data-slot="page-section"][aria-label="Servers by engine"]')).toHaveCSS("padding-top", "20px")
   const chartsLink = page.getByRole("link", { name: "Charts" })
   await chartsLink.click()
   await expect(chartsLink).toHaveAttribute("aria-current", "page")
@@ -115,9 +120,18 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
   await expect(versionShare.getByText("15.25")).toBeVisible()
   await expect(versionShare.getByText("100%")).toBeVisible()
   await expect(page.getByRole("list", { name: "PvP type share", exact: true }).getByText("Open PvP")).toBeVisible()
-  await expect(page.getByText("Too few successful checks to compare both ends of this range.")).toBeVisible()
-  await page.getByRole("navigation", {name: "On this page"}).getByRole("link", {name:"Discord communities"}).click()
-  await expect(page).toHaveURL(/#discord$/)
+  await expect(page.getByText("Too few successful checks to compare the two days.")).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "On this page" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Discord communities" })).toBeVisible()
+  await expect(page.locator("#activity .chart-pair")).toHaveCSS("column-gap", "48px")
+  const heatmap = page.getByRole("table", { name: "Player activity by weekday and hour" })
+  const cell = heatmap.locator('button[data-observed="true"]').first()
+  await cell.hover()
+  await expect(page.getByRole("tooltip")).toContainText("Average players 27")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await cell.focus()
+  await expect(page.getByRole("tooltip")).toContainText("Observations 1")
   await page.getByRole("button", { name: "30d" }).click()
   await expect(page.getByText("Hourly intervals")).toBeVisible()
   await page.reload()
@@ -217,7 +231,7 @@ test("page titles have the same top offset and content gap", async ({ page }) =>
   const routes = [
     ["/", "Open Tibia servers", ".directory-results"],
     ["/statistics", "Statistics", ".totals"],
-    ["/charts", "Charts", ".charts-layout"],
+    ["/charts", "Charts", ".charts-content"],
     ["/account/listings", "My listings", ".account > [data-slot=button]"],
     ["/account/reset", "Send reset link", ".account > form"],
   ] as const

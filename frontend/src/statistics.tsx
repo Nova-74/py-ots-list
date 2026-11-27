@@ -1,4 +1,4 @@
-import { Box, FactLabel, FactList, FactValue, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, FactLabel, FactList, FactValue, PageHeader, PageSection, Text } from "@/components/ui/layout"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { type Stat, type Statistics, useResource } from "./api"
 import { region } from "./i18n"
@@ -8,8 +8,7 @@ function Breakdown({ heading, dimension, rows, t, locale }: Ui & {
   heading: string; dimension: string; rows: (Stat & { name: string })[]
 }) {
   const format = new Intl.NumberFormat(locale)
-  return <Section className="stat-section">
-    <Subheading>{heading}</Subheading>
+  return <PageSection className="stat-section" title={heading}>
     {rows.length ? <Table aria-label={heading}>
       <TableHeader><TableRow><TableHead>{dimension}</TableHead>
         <TableHead>{t("serverCount")}</TableHead><TableHead>{t("players")}</TableHead>
@@ -18,7 +17,7 @@ function Breakdown({ heading, dimension, rows, t, locale }: Ui & {
         <TableCell>{name}</TableCell><TableCell>{format.format(servers)}</TableCell><TableCell>{format.format(players)}</TableCell>
       </TableRow>)}</TableBody>
     </Table> : <Text>{t("none")}</Text>}
-  </Section>
+  </PageSection>
 }
 
 export default function StatsPage({ t, locale }: Ui) {
@@ -33,14 +32,13 @@ export default function StatsPage({ t, locale }: Ui) {
         <Breakdown t={t} locale={locale} heading={t("byEngine")} dimension={t("engine")}
           rows={data.engine.map((group) => ({ ...group, name: group.engine }))} />
       </Box>
-      <Section className="detail-panel">
-        <Subheading>{t("discordCommunity")}</Subheading>
+      <PageSection title={t("discordCommunity")}>
         <FactList className="detail-facts">
           <Box><FactLabel>{t("discordListings")}</FactLabel><FactValue>{data.discord.listings.toLocaleString(locale)}</FactValue></Box>
           <Box><FactLabel>{t("discordGuilds")}</FactLabel><FactValue>{data.discord.communities.toLocaleString(locale)}</FactValue></Box>
           <Box><FactLabel>{t("discordMemberships")}</FactLabel><FactValue>{data.discord.memberships?.toLocaleString(locale) ?? "—"}</FactValue></Box>
         </FactList>
-      </Section>
+      </PageSection>
     </>}</Loaded>
   </>
 }

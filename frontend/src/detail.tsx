@@ -1,4 +1,4 @@
-import { Box, ExternalLink, FactLabel, FactList, FactValue, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, ExternalLink, FactLabel, FactList, FactValue, Link, PageHeader, PageSection, Section, Text } from "@/components/ui/layout"
 import { useState } from "react"
 import { ArrowLeft, ExternalLink as ExternalIcon } from "lucide-react"
 import { useParams } from "react-router-dom"
@@ -14,10 +14,9 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
   const load = useResource<History>(`/servers/${id}/history?range=${range}`)
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
   const label = (point: unknown) => date.format(Number(point))
-  return <Section className="detail-panel">
-    <Box className="panel-heading"><Box><Subheading>{t("history")}</Subheading><Text>{t(range === "24h" ? "samples" : "hourly")}</Text></Box>
-      <ButtonGroup aria-label={t("history")}>{historyRanges.map((value) => <Button key={value} type="button" size="sm" variant="outline"
-        aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}</ButtonGroup></Box>
+  return <PageSection title={t("history")} description={<Text>{t(range === "24h" ? "samples" : "hourly")}</Text>}
+    actions={<ButtonGroup aria-label={t("history")}>{historyRanges.map((value) => <Button key={value} type="button" size="sm" variant="outline"
+        aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}</ButtonGroup>}>
     <Loaded load={load} t={t}>{({ points }) => {
       const successful = points.filter((point) => point.players !== null)
       if (!successful.length) return <Text className="message">{t("noHistory")}</Text>
@@ -26,7 +25,7 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
         <Text className="chart-summary">{t("sampleCount")}: {successful.length} · {t("peak")}: {Math.max(...successful.map((point) => point.players!))} · {t("lastSample")}: {label(successful[successful.length - 1].at)}</Text>
       </>
     }}</Loaded>
-  </Section>
+  </PageSection>
 }
 
 export default function DetailPage({ t, locale }: Ui) {

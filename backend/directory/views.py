@@ -37,7 +37,7 @@ from django.utils.http import urlsafe_base64_decode
 from django.utils.timezone import now
 from django.views.decorators.http import require_safe
 
-from .analytics import RANGES, chart_data, latest_checks, span
+from .analytics import RANGES, chart_data, daily_movers, latest_checks, span
 from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
 from .models import PVP_TYPES, Account, DiscordSample, Sample, Server
 from .services import STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
@@ -386,6 +386,11 @@ def chart_period(request):
 @api("GET")
 def charts(request):
     return JsonResponse(chart_data(now(), chart_period(request)))
+
+
+@api("GET")
+def chart_movers(request):
+    return JsonResponse(daily_movers(now()))
 
 
 @api("GET")

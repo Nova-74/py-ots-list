@@ -23,10 +23,11 @@ export type HistoryRange = (typeof historyRanges)[number]
 export type PlayerChange = { server_id: number; name: string; change: number }
 export type ActivityPoint = { at: number; players: number | null; online: number | null; checked: number | null }
 export type ShareHistory = { series: string[]; points: { at: number; players: Record<string, number> }[] }
+export type DailyMovers = { gains: PlayerChange[]; losses: PlayerChange[]; comparable: number }
 export type ChartHistory = {
   points: ActivityPoint[]
   comparable: number
-  surges: (PlayerChange & { before: number; after: number; at: number })[]
+  drops: PlayerChange[]
   clientHistory: ShareHistory
   pvpHistory: ShareHistory
   gains: PlayerChange[]

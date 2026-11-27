@@ -62,7 +62,8 @@ def active_players(base, stamp):
     minute = stamp.timestamp() / 60
     daily = sin(tau * minute / 1440 - 3)
     short = sin(minute * 0.12 + base)
-    return round(base * (1 + 0.28 * daily + 0.06 * short))
+    momentum = sin(tau * minute / (1440 * 3.5) + base * 0.23)
+    return round(base * (1 + 0.28 * daily + 0.06 * short + 0.38 * momentum))
 
 
 @transaction.atomic
@@ -93,6 +94,16 @@ def seed_demo(stamp):
             Sample.objects.filter(
                 server=row, players__isnull=False, client__isnull=True, pvp__isnull=True
             ).update(client=world.client, pvp=world.pvp)
+            # Refresh the curves for the existing fictional worlds as well as new ones.
+            base = world.players or 74
+            samples = list(
+                Sample.objects.filter(server=row, players__isnull=False).only("id", "at", "players")
+            )
+            for sample in samples:
+                sample.players = active_players(base, sample.at)
+            Sample.objects.bulk_update(samples, ["players"])
+            if row.online:
+                Server.objects.filter(pk=row.pk).update(players=active_players(base, row.last_checked))
             continue
         step_minutes = list(range(0, 1440, 5)) + list(range(1440, 43200, 60))
         base = world.players or 74

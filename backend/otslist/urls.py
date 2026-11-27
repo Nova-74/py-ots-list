@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/servers/<int:server_id>/manage", views.manage),
     path("api/statistics", views.statistics),
     path("api/charts", views.charts),
+    path("api/charts/movers", views.chart_movers),
     path("api/charts/popularity", views.chart_popularity),
     path("api/charts/reliability", views.chart_reliability),
     path("api/charts/checks/<int:server_id>", views.chart_checks),

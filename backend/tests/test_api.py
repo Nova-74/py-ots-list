@@ -416,13 +416,47 @@ def test_chart_movers_compare_two_sampled_windows_and_rank_signed_changes(client
         Sample.objects.create(
             server=rows["gain"], at=start + timedelta(hours=1, minutes=index * 5 + 1), players=999
         )
+        Sample.objects.create(
+            server=rows["gain"], at=start + timedelta(hours=2, minutes=index * 5 + 1), players=40
+        )
     result = client.get("/api/charts", {"range": "24h"}).json()
     assert [(change["name"], change["change"]) for change in result["gains"]] == [
         ("gain", 35),
         ("small-gain", 8),
     ]
     assert result["losses"] == [{"server_id": rows["loss"].pk, "name": "loss", "change": -28}]
+    assert result["drops"][0] == {"server_id": rows["gain"].pk, "name": "gain", "change": -0.96}
     assert client.get("/api/charts", {"range": "7d"}).json()["gains"] == []
+
+
+def test_daily_movers_compare_completed_hours_with_a_sufficient_baseline(client, monkeypatch):
+    owner = account()
+    end = now().replace(minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(views, "now", lambda: end + timedelta(minutes=30))
+    start = end - timedelta(days=2)
+    rows = {}
+    for label, before, after, prior_hours, latest_hours in [
+        ("gain", 20, 30, 12, 14),
+        ("loss", 80, 60, 14, 12),
+        ("steady", 10, 10, 12, 12),
+        ("zero", 0, 10, 12, 12),
+        ("short-before", 20, 40, 11, 12),
+        ("short-after", 20, 40, 12, 11),
+    ]:
+        row = rows[label] = add(owner, f"{label}.example", start - timedelta(hours=1))
+        for offset, count, players in [(0, prior_hours, before), (24, latest_hours, after)]:
+            Sample.objects.bulk_create(
+                Sample(server=row, at=start + timedelta(hours=offset + index, minutes=3), players=players)
+                for index in range(count)
+            )
+    Sample.objects.create(server=rows["short-after"], at=end - timedelta(hours=1), players=None)
+    Sample.objects.create(server=rows["short-after"], at=end + timedelta(minutes=5), players=999)
+    Sample.objects.create(server=rows["gain"], at=end, players=999)
+    assert client.get("/api/charts/movers").json() == {
+        "comparable": 3,
+        "gains": [{"server_id": rows["gain"].pk, "name": "Atlas", "change": 0.5}],
+        "losses": [{"server_id": rows["loss"].pk, "name": "Atlas", "change": -0.25}],
+    }
 
 
 def test_chart_popularity_weights_categories_by_fresh_players(client, monkeypatch):
