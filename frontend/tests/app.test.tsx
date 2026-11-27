@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
 import { AccountPage } from "../src/account"
+import { CheckStrip } from "../src/components/ui/chart"
 import { errorKey, region, translator } from "../src/i18n"
 import type { Server, Session } from "../src/api"
 
@@ -24,6 +25,7 @@ let session: Session = guest
 let routes: Record<string, unknown>
 const fail = (error?: string) => ({ error, fail: true })
 const fetcher = vi.fn()
+afterEach(() => vi.restoreAllMocks())
 
 beforeEach(() => {
   session = guest
@@ -275,6 +277,7 @@ describe("server information", () => {
   })
 
   it("updates Charts rankings, views and Discord history", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 220))
     const at = Date.UTC(2026, 10, 27, 10)
     const points = [
       { at, players: 26, online: 4, checked: 5 },
@@ -341,7 +344,14 @@ describe("server information", () => {
 
     const reliability = await screen.findByRole("button", { name: /Atlas Fixture.*20%/ })
     fireEvent.click(reliability)
-    expect(await screen.findByRole("img", { name: "Reliability" })).toBeVisible()
+    const checks = await screen.findByRole("img", { name: "Reliability" })
+    act(() => checks.focus())
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Successful check")
+    fireEvent.keyDown(checks, { key: "Tab" })
+    fireEvent.keyDown(checks, { key: "ArrowRight" })
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Failed check")
+    fireEvent.pointerOver(checks.querySelector('[data-check="2"]')!)
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Missing check")
     fireEvent.click(reliability)
     expect(reliability).toHaveAttribute("aria-expanded", "false")
 
@@ -350,6 +360,15 @@ describe("server information", () => {
     expect(versions.getByText("50%")).toBeVisible()
     expect(versions.getByText("Not reported")).toBeVisible()
     expect(versions.getByText("Other versions")).toBeVisible()
+    const pie = screen.getByRole("region", { name: "Client version share", exact: true })
+    fireEvent.mouseEnter(pie.querySelector(".recharts-pie-sector")!)
+    expect(await within(pie).findByText("25 · 50%")).toBeVisible()
+    const history = screen.getByRole("region", { name: "Client version share over time" })
+    const surface = history.querySelector<SVGSVGElement>(".recharts-surface")!
+    fireEvent.focus(surface)
+    expect(await within(history).findByRole("status")).toHaveTextContent("100%")
+    fireEvent.keyDown(surface, { key: "ArrowRight" })
+    await waitFor(() => expect(within(history).queryByRole("status")).not.toBeInTheDocument())
     expect(within(screen.getByRole("list", { name: "PvP type share" })).getByText("Open PvP")).toBeVisible()
     const guild = await screen.findByRole("combobox", {name: "Discord membership history"})
     expect(guild).toHaveValue("11")
@@ -375,6 +394,11 @@ describe("server information", () => {
     expect((await screen.findAllByText("No checks in this period.")).length).toBeGreaterThan(0)
     expect(await screen.findByText("No players reported online.")).toBeVisible()
     expect(screen.getByText("Too few successful checks to compare the two days.")).toBeVisible()
+  })
+
+  it("omits the check strip when the selected range contains no points", () => {
+    render(<CheckStrip label="Reliability" states={["Successful check", "Failed check", "Missing check"]} points={[]} date={String} />)
+    expect(screen.queryByRole("img", { name: "Reliability" })).not.toBeInTheDocument()
   })
 
   it("lists the whole population when five or fewer worlds account for all players", async () => {

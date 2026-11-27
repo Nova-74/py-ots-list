@@ -68,7 +68,8 @@ function Activity({ points, range, format, t, locale }: Ui & { points: ActivityP
     <Box className="chart-pair">
       <PageSection level={3} title={t("players")}>
         <TimeSeriesChart points={points.map(({ at, players }) => ({ at, value: players }))}
-          label={format.date} tickLabel={format.tick} seriesName={t("players")} showDots={observed.length <= 12} />
+          label={format.date} tickLabel={format.tick} valueLabel={format.number} seriesName={t("players")}
+          stroke="var(--chart-green)" showDots={observed.length <= 12} />
       </PageSection>
       <PageSection level={3} title={t("responding")}>
         <TimeSeriesChart points={points.map(({ at, online }) => ({ at, value: online }))}
@@ -99,7 +100,7 @@ function PlayerChanges({ daily, timeline, t, locale }: Ui & {
     </PageSection>
     <PageSection level={3} title={t("drops")}>
       <Loaded load={timeline} t={t}>{({ drops }) => drops.length
-        ? <RankedBarChart label={t("drops")} max={1} format={signed}
+        ? <RankedBarChart label={t("drops")} max={1} format={signed} tone="decline"
           rows={drops.map(({ server_id, name, change }) => ({ id: server_id, name, value: change, href: `/servers/${server_id}` }))} />
         : <Text className="chart-summary">{t("noDrops")}</Text>}</Loaded>
     </PageSection>
@@ -158,7 +159,7 @@ function PlayerPopularity({ data, format, t }: { data: Popularity; format: Chart
   return <>
     <Box className="chart-pair">
       <PageSection level={3} title={t("clientShare")}>
-        <ShareChart label={t("clientShare")} rows={clientRows} total={total} count={format.number} share={share} />
+        <ShareChart label={t("clientShare")} playersLabel={t("players")} rows={clientRows} total={total} count={format.number} share={share} />
       </PageSection>
       <PageSection level={3} title={t("pvpShare")}>
         <RankedBarChart label={t("pvpShare")} rows={pvpRows} max={total} format={share} />

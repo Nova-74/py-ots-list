@@ -14,6 +14,7 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
   const load = useResource<History>(`/servers/${id}/history?range=${range}`)
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
   const label = (point: unknown) => date.format(Number(point))
+  const count = new Intl.NumberFormat(locale).format
   return <PageSection title={t("history")} description={<Text>{t(range === "24h" ? "samples" : "hourly")}</Text>}
     actions={<ButtonGroup aria-label={t("history")}>{historyRanges.map((value) => <Button key={value} type="button" size="sm" variant="outline"
         aria-pressed={range === value} onClick={() => setRange(value)}>{value}</Button>)}</ButtonGroup>}>
@@ -21,7 +22,8 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
       const successful = points.filter((point) => point.players !== null)
       if (!successful.length) return <Text className="message">{t("noHistory")}</Text>
       return <>
-        <TimeSeriesChart points={points.map(({ at, players }) => ({ at, value: players }))} label={label} seriesName={t("players")} showDots={successful.length <= 12} />
+        <TimeSeriesChart points={points.map(({ at, players }) => ({ at, value: players }))} label={label} valueLabel={count} seriesName={t("players")}
+          stroke="var(--chart-green)" showDots={successful.length <= 12} />
         <Text className="chart-summary">{t("sampleCount")}: {successful.length} · {t("peak")}: {Math.max(...successful.map((point) => point.players!))} · {t("lastSample")}: {label(successful[successful.length - 1].at)}</Text>
       </>
     }}</Loaded>

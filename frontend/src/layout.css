@@ -169,22 +169,28 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .movers-track::after { content: ""; position: absolute; left: 50%; height: 100%; width: 1px; background: var(--ring); }
 .movers-track div { position: absolute; left: 50%; height: 100%; background: var(--chart-green); }
 .movers-row[data-gain=true] .number { color: var(--chart-green); }
-.movers-track div[data-loss=true] { left: auto; right: 50%; background: var(--muted-foreground); }
+.movers-track div[data-loss=true] { left: auto; right: 50%; background: var(--chart-red); }
+.movers-row[data-gain=false] .number, .ranked-chart[data-tone="decline"] .number { color: var(--chart-red); }
 .activity-heatmap { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; font-size: .6875rem; }
 .activity-heatmap th { color: var(--muted-foreground); white-space: nowrap; }
 .activity-heatmap td { padding: 0; }
 .activity-heatmap .heatmap-cell { display: block; width: 100%; height: 14px; padding: 0; border-radius: 3px; background: var(--muted); }
 .activity-heatmap .heatmap-cell[data-observed=true] { background: var(--chart-green); }
 .activity-heatmap .heatmap-cell:is(:hover, :focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; opacity: 1 !important; }
-.heatmap-tooltip { position: relative; z-index: 35; display: flex; flex-direction: column; gap: 3px; max-width: 250px; border: 1px solid var(--border); background: var(--popover); border-radius: 6px; padding: 7px 10px; font-size: .75rem; box-shadow: 0 6px 15px oklch(0 0 0 / 16%); }
+.chart-tooltip-popover { position: relative; z-index: 35; }
+.chart-tooltip { display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(17rem, calc(100vw - 2rem)); border: 1px solid var(--border); background: var(--popover); color: var(--popover-foreground); border-radius: 6px; padding: 7px 10px; font-size: .75rem; box-shadow: 0 4px 12px oklch(0 0 0 / 16%); }
+.chart-tooltip-title { font-weight: 600; }
+.chart-tooltip-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted-foreground); }
+.chart-tooltip-row .number { color: var(--popover-foreground); white-space: nowrap; }
 .check-toggle { justify-content: space-between; width: 100%; white-space: normal; height: auto; min-height: 34px; text-align: left; }
 .check-toggle span:first-child { overflow-wrap: anywhere; }
 .check-toggle .number { flex-shrink: 0; }
 .check-strip { display: flex; height: 14px; margin: 8px 0; border-radius: 3px; overflow: hidden; }
 .check-strip span { flex: 1; }
 .check-strip [data-check="0"], .check-legend [data-check="0"]::before { background: var(--foreground); }
-.check-strip [data-check="1"], .check-legend [data-check="1"]::before { background: var(--muted-foreground); }
+.check-strip [data-check="1"], .check-legend [data-check="1"]::before { background: var(--chart-red); }
 .check-strip [data-check="2"], .check-legend [data-check="2"]::before { background: var(--muted); }
+.check-strip:focus-visible [data-current=true] { box-shadow: inset 0 0 0 1px var(--primary); }
 .check-legend, .chart-key { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted-foreground); font-size: .75rem; margin-bottom: 12px; }
 .check-legend p::before, .chart-key span { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
 .share-chart { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
@@ -203,6 +209,7 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .ranked-label .number { font-weight: 600; }
 .ranked-track { height: 6px; border-radius: 4px; background: var(--muted); }
 .ranked-track > div { height: 100%; border-radius: inherit; background: var(--muted-foreground); }
+.ranked-chart[data-tone="decline"] .ranked-track > div { background: var(--chart-red); }
 [aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
 .breakdowns { display: flex; flex-wrap: wrap; gap: 12px 48px; margin-bottom: 28px; }
 .stat-section { flex: 1 1 320px; min-width: 0; }

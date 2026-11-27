@@ -3,7 +3,8 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --chart-green: var(--color-emerald-700);
+  --chart-green: var(--color-emerald-800);
+  --chart-red: var(--color-red-700);
   color-scheme: light;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -26,7 +27,8 @@
   --ring: oklch(0.708 0 0);
 }
 .dark {
-  --chart-green: var(--color-emerald-400);
+  --chart-green: var(--color-emerald-600);
+  --chart-red: var(--color-red-400);
   color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
