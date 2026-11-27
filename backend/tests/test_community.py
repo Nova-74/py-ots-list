@@ -166,7 +166,7 @@ def test_discord_worker_handles_demo_and_prunes(monkeypatch, settings):
     DiscordSample.objects.create(guild_id="demo-0", members=1, at=stamp - timedelta(days=31))
     call_command("poll_discord", "--once")
     assert not DiscordSample.objects.filter(members=1).exists()
-    assert discord.invite_data(DiscordInvite.objects.get(pk="demo-0"), stamp)["url"] is None
+    assert discord.invite_data(DiscordInvite.objects.get(pk="demo-0"), stamp)["url"] == "https://discord.com/"
     assert DiscordGuild.objects.get(pk="demo-0").counted_at >= stamp
 
     slept = []

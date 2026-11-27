@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 from datetime import timedelta
 from math import sin, tau
 
+from django.conf import settings
 from django.db import transaction
 
 from .discord import seed_community
@@ -33,7 +34,7 @@ class World:
             self.country,
             self.client,
             "Canary 3.0" if self.client == "15.25" else "The Forgotten Server",
-            "",
+            settings.PUBLIC_URL,
             self.experience,
             players,
             self.maximum,
@@ -69,6 +70,7 @@ def active_players(base, stamp):
 @transaction.atomic
 def seed_demo(stamp):
     demo_worlds = Server.objects.filter(host__in=BY_HOST, port=7171)
+    demo_worlds.update(website=settings.PUBLIC_URL)
     Sample.objects.filter(server__in=demo_worlds, pvp="fun").update(pvp="")
     demo_worlds.filter(pvp="fun").update(pvp="")
     owner, _ = Account.objects.get_or_create(email="samples@ots-list.example")

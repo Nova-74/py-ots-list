@@ -51,6 +51,7 @@ def main():
         checks()
         row, = json.loads(get("/api/servers"))["items"]
         assert row["name"] == "Docker Fixture" and row["players"] == 9
+        assert row["website"] == "" and row["discord"] is None
         assert row["listing"] == "docker-fixture"
         assert b"OTS List" in get("/servers/docker-fixture")
         assert json.loads(get("/api/servers/by-listing/docker-fixture"))["id"] == row["id"]
@@ -61,7 +62,11 @@ def main():
         assert json.loads(get("/api/session"))["demo"]
         demo = json.loads(get("/api/servers"))["items"]
         assert len(demo) == 12 and all(entry["name"] != "Docker Fixture" for entry in demo)
-        assert all(entry["discord"]["members"] > 0 and entry["discord"]["url"] is None for entry in demo)
+        assert all(entry["website"] == f"http://localhost:{PORT}" for entry in demo)
+        assert all(
+            entry["discord"]["members"] > 0 and entry["discord"]["url"] == "https://discord.com/"
+            for entry in demo
+        )
         discord = json.loads(get("/api/statistics"))["discord"]
         assert discord["listings"] == 12 and discord["communities"] == 6
         assert json.loads(get("/api/charts?range=7d"))["clientHistory"]["series"]

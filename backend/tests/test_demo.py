@@ -21,21 +21,26 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
     assert not Server.objects.exists()
     assert client.get("/api/session").json()["demo"] is False
 
-    with override_settings(DEMO=True):
+    with override_settings(DEMO=True, PUBLIC_URL="https://ots.example"):
         call_command("seed_demo")
         assert Server.objects.count() == len(WORLDS)
         assert Server.objects.filter(online=False).count() == 2
+        assert set(Server.objects.values_list("website", flat=True)) == {"https://ots.example"}
         count = Sample.objects.count()
         assert count > 10_000
         wildbranch = Server.objects.get(host="wildbranch.example")
         assert wildbranch.pvp == ""
-        Server.objects.filter(pk=wildbranch.pk).update(pvp="fun")
+        Server.objects.filter(pk=wildbranch.pk).update(pvp="fun", website="")
         Sample.objects.filter(server=wildbranch, players__isnull=False).update(pvp="fun")
         call_command("seed_demo")
         wildbranch.refresh_from_db()
         assert wildbranch.pvp == ""
         assert not Sample.objects.filter(server=wildbranch, pvp="fun").exists()
         assert Sample.objects.count() == count
+        demo_items = client.get("/api/servers").json()["items"]
+        assert len(demo_items) == len(WORLDS)
+        assert all(item["website"] == "https://ots.example" for item in demo_items)
+        assert all(item["discord"]["url"] == "https://discord.com/" for item in demo_items)
         listing = client.get("/api/servers", {"country": "PL"}).json()
         assert {row["name"] for row in listing["items"]} == {"Valewatch", "Ironvale", "Silver Fen"}
         row = Server.objects.get(host="valewatch.example")
@@ -55,6 +60,7 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         async_to_sync(services.poll_one)(row)
         row.refresh_from_db()
         assert row.last_checked > previous and row.players > 0
+        assert row.website == "https://ots.example"
         row.host = "missing.example"
         row.last_checked = now() - timedelta(minutes=1)
         row.save()
