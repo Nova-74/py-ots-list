@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.db import transaction
 
+from .descriptions import validate_document
 from .discord import seed_community
 from .models import Account, Sample, Server
 from .status import Status
@@ -23,6 +24,7 @@ class World:
     players: int
     maximum: int
     experience: str
+    description: tuple[str, str]
 
     def status(self, stamp):
         if self.players == 0:
@@ -42,20 +44,187 @@ class World:
             min(self.maximum, self.players * 2),
         )
 
+    def listing_description(self):
+        heading, paragraph = self.description
+        document = {
+            "type": "doc",
+            "content": [
+                {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": heading}]},
+                {"type": "paragraph", "content": [{"type": "text", "text": paragraph}]},
+            ],
+        }
+        return {"description": validate_document(document), "description_document": document}
+
 
 WORLDS = (
-    World("Valewatch", "valewatch.example", "PL", "open", "15.25", 362, 1200, "3x"),
-    World("Ashen Coast", "ashen-coast.example", "BR", "hardcore", "8.60", 291, 1000, "25x"),
-    World("Amberhold", "amberhold.example", "DE", "optional", "15.25", 248, 800, "5x"),
-    World("Westhaven", "westhaven.example", "US", "open", "10.98", 179, 700, "10x"),
-    World("Frostmere", "frostmere.example", "SE", "retro", "7.40", 121, 420, "2x"),
-    World("Ironvale", "ironvale.example", "PL", "retro", "8.60", 98, 450, "7x"),
-    World("Cinderbrook", "cinderbrook.example", "GB", "optional", "15.25", 76, 350, "4x"),
-    World("Wildbranch", "wildbranch.example", "BR", "", "8.60", 54, 250, "50x"),
-    World("North Lantern", "north-lantern.example", "CA", "open", "10.98", 38, 180, "3x"),
-    World("Old Harbour", "old-harbour.example", "GB", "retro", "7.40", 27, 125, "2x"),
-    World("Silver Fen", "silver-fen.example", "PL", "optional", "15.25", 0, 320, "5x"),
-    World("Dawn Ridge", "dawn-ridge.example", "US", "open", "8.60", 0, 500, "10x"),
+    World(
+        "Valewatch",
+        "valewatch.example",
+        "PL",
+        "open",
+        "15.25",
+        362,
+        1200,
+        "3x",
+        (
+            "The roads through Valewatch",
+            "Hunt along the river road, take contracts from the watchtowers, and gather a guild before crossing into contested ruins.",
+        ),
+    ),
+    World(
+        "Ashen Coast",
+        "ashen-coast.example",
+        "BR",
+        "hardcore",
+        "8.60",
+        291,
+        1000,
+        "25x",
+        (
+            "The black-sand coast",
+            "Volcanic caves and shipwrecks offer quick hunts between fights. Guilds contest the smuggler routes around the harbour and the passes into the caldera.",
+        ),
+    ),
+    World(
+        "Amberhold",
+        "amberhold.example",
+        "DE",
+        "optional",
+        "15.25",
+        248,
+        800,
+        "5x",
+        (
+            "Beneath the amber keep",
+            "Parties descend through the keep’s sealed vaults for boss encounters, then swap their finds in the market square.",
+        ),
+    ),
+    World(
+        "Westhaven",
+        "westhaven.example",
+        "US",
+        "open",
+        "10.98",
+        179,
+        700,
+        "10x",
+        (
+            "West of the harbour walls",
+            "Ferries connect the town to short island hunts. Crews who venture inland find longer quest routes and a contested bridge through the hills.",
+        ),
+    ),
+    World(
+        "Frostmere",
+        "frostmere.example",
+        "SE",
+        "retro",
+        "7.40",
+        121,
+        420,
+        "2x",
+        (
+            "Across the frozen lake",
+            "Slow progression gives you time to learn the ice caves. Bring supplies from town before heading across the lake to the remote hunting grounds.",
+        ),
+    ),
+    World(
+        "Ironvale",
+        "ironvale.example",
+        "PL",
+        "retro",
+        "8.60",
+        98,
+        450,
+        "7x",
+        (
+            "Down the mine shafts",
+            "An old mining town anchors a network of tunnels, dwarven outposts, and deep caverns. Take the lift down for longer hunts with a party.",
+        ),
+    ),
+    World(
+        "Cinderbrook",
+        "cinderbrook.example",
+        "GB",
+        "optional",
+        "15.25",
+        76,
+        350,
+        "4x",
+        (
+            "Around the mill village",
+            "Start with errands near the mill and follow the brook to woodland quests. Later hunts lead into the ruins south of the village.",
+        ),
+    ),
+    World(
+        "Wildbranch",
+        "wildbranch.example",
+        "BR",
+        "",
+        "8.60",
+        54,
+        250,
+        "50x",
+        (
+            "Beyond the canopy",
+            "Fast experience rates make it easy to try different vocations before tackling the jungle temples and their hidden side paths.",
+        ),
+    ),
+    World(
+        "North Lantern",
+        "north-lantern.example",
+        "CA",
+        "open",
+        "10.98",
+        38,
+        180,
+        "3x",
+        (
+            "The lighthouse trail",
+            "Follow lantern posts between northern camps. The trails lead to coastal caves, a cliffside fortress, and longer hunts far from the supply depot.",
+        ),
+    ),
+    World(
+        "Old Harbour",
+        "old-harbour.example",
+        "GB",
+        "retro",
+        "7.40",
+        27,
+        125,
+        "2x",
+        (
+            "Life on the old docks",
+            "An old-school port with low-rate progression, dockside trades, and hunting grounds reached by small boats or winding footpaths.",
+        ),
+    ),
+    World(
+        "Silver Fen",
+        "silver-fen.example",
+        "PL",
+        "optional",
+        "15.25",
+        0,
+        320,
+        "5x",
+        (
+            "Footbridges through the fen",
+            "Explore marsh paths and flooded crypts with a party. Raised boardwalks connect the villages and provide shortcuts back from longer hunts.",
+        ),
+    ),
+    World(
+        "Dawn Ridge",
+        "dawn-ridge.example",
+        "US",
+        "open",
+        "8.60",
+        0,
+        500,
+        "10x",
+        (
+            "Over the eastern ridge",
+            "Switchback trails lead from the foothill town to mountain camps. The highest pass gives rival guilds a reason to bring friends along.",
+        ),
+    ),
 )
 BY_HOST = {world.host: world for world in WORLDS}
 DEMO_ADMIN_EMAIL = "admin@ots-list.example"
@@ -98,11 +267,13 @@ def seed_demo(stamp):
     for index, world in enumerate(WORLDS):
         status = world.status(stamp)
         snapshot = asdict(status or world.snapshot(0))
+        description = world.listing_description()
         row, created = Server.objects.get_or_create(
             host=world.host,
             port=7171,
             defaults={
                 **snapshot,
+                **description,
                 "submitted_by": owner,
                 "pvp": world.pvp,
                 "total_checks": 1000,
@@ -114,6 +285,7 @@ def seed_demo(stamp):
         )
         seed_community(row, stamp, index)
         if not created:
+            Server.objects.filter(pk=row.pk).update(**description)
             Sample.objects.filter(
                 server=row, players__isnull=False, client__isnull=True, pvp__isnull=True
             ).update(client=world.client, pvp=world.pvp)

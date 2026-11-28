@@ -116,6 +116,8 @@
 }
 
 html { overflow-y: scroll; scrollbar-gutter: stable; }
+/* Radix locks the body while the root scrollbar already reserves this space. */
+html > body[data-scroll-locked] { margin-right: 0 !important; }
 html::-webkit-scrollbar { width: 10px; }
 html::-webkit-scrollbar-track { background: var(--muted); }
 html::-webkit-scrollbar-thumb { background: var(--ring); border: 2px solid var(--muted); border-radius: 8px; }

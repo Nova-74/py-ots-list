@@ -11,6 +11,7 @@ from django.utils.timezone import now
 
 from directory import services
 from directory.demo import DEMO_ADMIN_EMAIL, WORLDS, seed_demo_admin
+from directory.descriptions import validate_document
 from directory.models import Account, Sample, Server
 
 
@@ -31,7 +32,9 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         assert count > 10_000
         wildbranch = Server.objects.get(host="wildbranch.example")
         assert wildbranch.pvp == ""
-        Server.objects.filter(pk=wildbranch.pk).update(pvp="fun", website="")
+        Server.objects.filter(pk=wildbranch.pk).update(
+            pvp="fun", website="", description="", description_document=None
+        )
         Sample.objects.filter(server=wildbranch, players__isnull=False).update(pvp="fun")
         call_command("seed_demo")
         wildbranch.refresh_from_db()
@@ -42,6 +45,11 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         assert len(demo_items) == len(WORLDS)
         assert all(item["website"] == "https://ots.example" for item in demo_items)
         assert all(item["discord"]["url"] == "https://ots.example" for item in demo_items)
+        assert len({item["description"] for item in demo_items}) == len(WORLDS)
+        for item in demo_items:
+            detail = client.get(f"/api/servers/by-listing/{item['listing']}").json()
+            assert detail["descriptionDocument"]["content"][0]["attrs"] == {"level": 2}
+            assert validate_document(detail["descriptionDocument"]) == item["description"]
         listing = client.get("/api/servers", {"country": "PL"}).json()
         assert {row["name"] for row in listing["items"]} == {"Valewatch", "Ironvale", "Silver Fen"}
         row = Server.objects.get(host="valewatch.example")
