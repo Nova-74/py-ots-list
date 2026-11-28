@@ -84,6 +84,6 @@ The project keeps the Django application and status poller in [`backend/`](backe
 
 ## License
 
-OTS List is licensed under the [GNU Affero General Public License, version 3 or later](LICENSE). The OTS List name and logo identify the official project; the code license does not grant permission to present a modified fork as an official release.
+Copyright (C) 2026 Mateusz404. OTS List is licensed under the [GNU Affero General Public License, version 3 or later](LICENSE). The OTS List name and logo identify the official project; the code license does not grant permission to present a modified fork as an official release.
 
 The interface uses shadcn/ui primitives and components adapted from [Rare UI](https://www.rareui.com/components). Third-party components and dependencies retain their respective licenses.
