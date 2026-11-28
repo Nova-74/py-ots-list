@@ -4,19 +4,19 @@ import { HookSidebar } from "@/components/ui/hook-sidebar"
 import { DeleteButton } from "@/components/ui/delete-button"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Textarea } from "@/components/ui/textarea"
 import { Toaster, toast } from "@/components/ui/toast"
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
 import { CheckCircle2, Eye, EyeOff, MailCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { type ListingTraffic, type OwnedListing, type Server, type Session, useResource, write } from "./api"
+import { type DescriptionDocument, type ListingTraffic, type OwnedListing, type Server, type Session, useResource, write } from "./api"
 import { errorKey, pvpTypes } from "./i18n"
 import { address, Loaded, Pending, serverPath, type Ui } from "./shared"
 
 type Context = Ui & { session?: Session; sessionError?: string }
 type ListingProps = Ui & { session: Session }
+const DescriptionEditor = lazy(() => import("@/components/ui/minimal-tiptap"))
 
 const titles = {
   "sign-in": "signIn", "sign-up": "signUp", reset: "resetTitle", "reset-confirm": "savePassword", add: "add",
@@ -51,14 +51,19 @@ function useFormErrors(t: Ui["t"]) {
   return { show, onInvalid, clear: () => toast.dismiss(id) }
 }
 
-function ListingFields({ t, server }: Pick<Ui, "t"> & { server?: Server }) {
+function ListingFields({ t, server, onDescriptionChange, onError }: Pick<Ui, "t"> & {
+  server?: Server; onDescriptionChange: (value: DescriptionDocument | null) => void; onError: (code: string) => void;
+}) {
   return <>
     <Label>{t("pvp")}<NativeSelect name="pvp" defaultValue={server?.pvp ?? ""}><NativeSelectOption value="">—</NativeSelectOption>
       {pvpTypes.map((type) => <NativeSelectOption key={type} value={type}>{t(type)}</NativeSelectOption>)}</NativeSelect></Label>
     <Label>{t("discordInvite")}<Input type="url" name="discordInvite" maxLength={240}
       placeholder="https://discord.gg/…" defaultValue={server?.discord?.url ?? ""} /></Label>
     {server?.discord && <Caption>{t(server.discord.status === "pending" ? "discordPending" : server.discord.status === "verified" ? "discordVerified" : "discordExpired")}</Caption>}
-    <Label>{t("description")}<Textarea name="description" rows={4} maxLength={2000} defaultValue={server?.description ?? ""} /></Label>
+    <Suspense fallback={<Pending t={t} />}>
+      <DescriptionEditor t={t} document={server?.descriptionDocument} plain={server?.description ?? ""}
+        onChange={onDescriptionChange} onError={onError} />
+    </Suspense>
   </>
 }
 
@@ -66,6 +71,7 @@ function EditListing({ server, onSaved, onWithdraw, t, session, locale }: Listin
   server: Server; onSaved: (server: Server) => void; onWithdraw: () => void
 }) {
   const [message, setMessage] = useState("")
+  const [description, setDescription] = useState<DescriptionDocument | null | undefined>(server.descriptionDocument ?? undefined)
   const errors = useFormErrors(t)
   const [busy, setBusy] = useState(false)
 
@@ -89,9 +95,10 @@ function EditListing({ server, onSaved, onWithdraw, t, session, locale }: Listin
 
   return <PageSection title={t("editListing")} className="listing-edit-section"><Form className="form-panel edit-listing" onInvalid={errors.onInvalid} onSubmit={(event) => {
     event.preventDefault()
-    void change("PATCH", Object.fromEntries(new FormData(event.currentTarget)))
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    void change("PATCH", { ...fields, descriptionDocument: description, description: description === undefined ? server.description : "" })
   }}>
-    <ListingFields t={t} server={server} />
+    <ListingFields t={t} server={server} onDescriptionChange={setDescription} onError={errors.show} />
     <Box className="button-row listing-edit-actions">
       <Button disabled={busy} type="submit">{t("save")}</Button>
       <DeleteButton label={t("withdraw")} confirmLabel={t("confirmWithdraw")} cancelLabel={t("cancel")}
@@ -189,6 +196,7 @@ export function AccountPage(props: Context & { onNew: () => void }) {
 
 function AddListingForm({ t, locale, session, onNavigate }: ListingProps & Pick<ModalHandlers, "onNavigate">) {
   const [busy, setBusy] = useState(false)
+  const [description, setDescription] = useState<DescriptionDocument | null>()
   const errors = useFormErrors(t)
 
   async function send(event: FormEvent<HTMLFormElement>) {
@@ -196,7 +204,7 @@ function AddListingForm({ t, locale, session, onNavigate }: ListingProps & Pick<
     const fields = Object.fromEntries(new FormData(event.currentTarget))
     setBusy(true)
     try {
-      const listing = await write<Server>("/servers/submit", "POST", { ...fields, port: Number(fields.port) }, session.csrf, locale)
+      const listing = await write<Server>("/servers/submit", "POST", { ...fields, port: Number(fields.port), descriptionDocument: description }, session.csrf, locale)
       onNavigate(serverPath(listing.listing))
     } catch (failure) {
       errors.show((failure as Error).message)
@@ -210,7 +218,7 @@ function AddListingForm({ t, locale, session, onNavigate }: ListingProps & Pick<
       <Label>{t("host")}<Input required name="host" placeholder="status.example.com" autoCapitalize="none" maxLength={253} /></Label>
       <Label>{t("port")}<Input required name="port" type="number" min={1024} max={65535} defaultValue={7171} /></Label>
     </Box>
-    <ListingFields t={t} />
+    <ListingFields t={t} onDescriptionChange={setDescription} onError={errors.show} />
     <Button type="submit" disabled={busy || session.demo}>{t(busy ? "loading" : "verify")}</Button>
   </Form>
 }

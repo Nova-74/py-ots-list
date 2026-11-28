@@ -49,9 +49,9 @@ def state(server, current_time):
     return "online" if server.online else "offline"
 
 
-def serialize(server, current_time, owner=False):
+def serialize(server, current_time, owner=False, include_document=False):
     status = state(server, current_time)
-    return {
+    data = {
         "id": server.pk,
         "name": server.name,
         "listing": server.listing,
@@ -73,10 +73,24 @@ def serialize(server, current_time, owner=False):
         "createdAt": server.created_at,
         "discord": invite_data(server.discord_invite, current_time, owner),
     }
+    if owner or include_document:
+        data["descriptionDocument"] = server.description_document
+    return data
 
 
 @transaction.atomic
-def publish(account, host, port, description, pvp, result, checked_at, discord_invite=None):
+def publish(
+    account,
+    host,
+    port,
+    description,
+    pvp,
+    result,
+    checked_at,
+    discord_invite=None,
+    *,
+    description_document=None,
+):
     try:
         with transaction.atomic():
             server = Server.objects.create(
@@ -84,6 +98,7 @@ def publish(account, host, port, description, pvp, result, checked_at, discord_i
                 host=host,
                 port=port,
                 description=description,
+                description_document=description_document,
                 pvp=pvp,
                 discord_invite=discord_invite,
                 **asdict(result),

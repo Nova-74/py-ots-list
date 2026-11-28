@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import type { Editor } from "@tiptap/core"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
@@ -659,7 +660,7 @@ describe("accounts and submissions", () => {
     expect(second).toHaveAttribute("aria-current", "true")
     expect(within(screen.getByRole("region", { name: "Listing traffic" })).getByText("—")).toBeVisible()
     fireEvent.click(first)
-    expect(screen.getByLabelText("Description")).toHaveValue(server.description)
+    expect(await screen.findByRole("textbox", { name: "Description" })).toHaveTextContent(server.description)
     expect(screen.getByText("Discord invite expired")).toBeVisible()
     fill("Discord invite (optional)", "https://discord.gg/new")
     click("Save changes")
@@ -668,13 +669,15 @@ describe("accounts and submissions", () => {
     click("Save changes")
     await screen.findByText("Changes saved.")
     expect(screen.getByText("Discord invite awaiting verification")).toBeVisible()
-    fill("Description", "Updated listing")
-    routes["PATCH /api/servers/42/manage"] = { ...server, description: "Updated listing", discord: { status: "verified", url: "https://discord.gg/new" } }
+    const document = { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Updated listing" }] }] }
+    const input = screen.getByRole("textbox", { name: "Description" }) as HTMLElement & { editor: Editor }
+    act(() => { input.editor.commands.setContent(document) })
+    routes["PATCH /api/servers/42/manage"] = { ...server, description: "Updated listing", descriptionDocument: document, discord: { status: "verified", url: "https://discord.gg/new" } }
     click("Save changes")
     await screen.findByText("Discord invite verified")
     fireEvent.click(second)
     fireEvent.click(first)
-    expect(screen.getByLabelText("Description")).toHaveValue("Updated listing")
+    expect(await screen.findByRole("textbox", { name: "Description" })).toHaveTextContent("Updated listing")
     click("Withdraw listing")
     expect(screen.getByRole("button", { name: "Confirm withdrawal" })).toBeInTheDocument()
     fireEvent.keyDown(screen.getByRole("button", { name: "Confirm withdrawal" }), { key: "Shift" })

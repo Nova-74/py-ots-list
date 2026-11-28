@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react"
+import type { JSONContent } from "@tiptap/core"
 import { toast } from "@/components/ui/toast"
 import { errorKey, translator, type Locale, type Pvp } from "./i18n"
 
@@ -9,10 +10,12 @@ export type DiscordListing = {
   members: number | null; online: number | null; checkedAt: string | null
 }
 export type DiscordStatistics = { listings: number; communities: number; memberships: number | null }
+export type DescriptionDocument = JSONContent
 export type Server = {
   id: number; host: string; port: number; name: string; listing: string; status: Status; pvp: Pvp | "";
   players: number | null; maximum: number; peak: number; uptime: number; client: string;
   country: string; engine: string; website: string; description: string; experience: string;
+  descriptionDocument?: DescriptionDocument | null;
   checkedAt: string; createdAt: string; discord?: DiscordListing | null;
 }
 export type ListingTraffic = { impressions: number; listingClicks: number; discordClicks: number; websiteClicks: number }

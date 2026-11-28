@@ -4,6 +4,7 @@ import { Globe } from "lucide-react"
 import { Navigate, useLocation, useParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { DiscordIcon } from "@/components/ui/discord-icon"
+import { ServerDescription } from "@/components/ui/server-description"
 import { TimeSeriesChart } from "@/components/ui/chart"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { historyRanges, type History, type HistoryRange, type Server, useResource } from "./api"
@@ -44,7 +45,7 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
 function ServerInformation({ server, t, locale }: Ui & { server: Server }) {
   return <Box className="server-information">
     <PageSection title={t("serverDetails")}>
-      {server.description && <Text className="server-description">{server.description}</Text>}
+      <ServerDescription document={server.descriptionDocument} plain={server.description} />
       <FactList className="server-facts">
         <Box><FactLabel>{t("client")}</FactLabel><FactValue>{server.client || "—"}</FactValue></Box>
         <Box><FactLabel>{t("engine")}</FactLabel><FactValue>{server.engine || "—"}</FactValue></Box>

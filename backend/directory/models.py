@@ -76,6 +76,7 @@ class Server(models.Model):
     engine = models.CharField(max_length=80, blank=True)
     website = models.URLField(blank=True)
     description = models.TextField(blank=True)
+    description_document = models.JSONField(null=True, blank=True, editable=False)
     experience = models.CharField(max_length=32, blank=True)
     players = models.PositiveBigIntegerField(default=0, db_index=True)
     maximum = models.PositiveBigIntegerField(default=0)

@@ -43,6 +43,7 @@ from django.views.decorators.http import require_safe
 
 from .analytics import RANGES, chart_data, daily_changes, daily_movers, latest_checks, span
 from .demo import BY_HOST
+from .descriptions import MAX_TEXT, InvalidDescription, check_text, validate_document
 from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
 from .models import PVP_TYPES, Account, DiscordSample, Sample, Server
 from .services import STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
@@ -104,7 +105,7 @@ def body(request):
         raise ApiError("invalid_input", 415)
     try:
         data = json.loads(request.body)
-    except (ValueError, UnicodeError) as error:
+    except (ValueError, RecursionError) as error:
         raise ApiError("invalid_input") from error
     if not isinstance(data, dict):
         raise ApiError("invalid_input")
@@ -371,7 +372,7 @@ def detail(request, listing):
         raise ApiError("not_found", 404)
     if server is None:
         raise ApiError("not_found", 404)
-    return JsonResponse(serialize(server, now()))
+    return JsonResponse(serialize(server, now(), include_document=True))
 
 
 @api("GET")
@@ -554,11 +555,19 @@ def statistics(request):
 
 
 def listing_fields(data):
-    description = string(data, "description", 2000).strip()
+    document = data.get("descriptionDocument")
+    try:
+        description = (
+            validate_document(document)
+            if document is not None
+            else check_text(string(data, "description", MAX_TEXT)).strip()
+        )
+    except InvalidDescription as error:
+        raise ApiError(str(error)) from error
     pvp = string(data, "pvp", 12)
     if pvp and pvp not in PVP_TYPES:
         raise ApiError("invalid_input")
-    return description, pvp
+    return description, document, pvp
 
 
 def listing_invite(data):
@@ -576,7 +585,7 @@ def submit(request):
     port = data.get("port", 7171)
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ApiError("invalid_endpoint")
-    description, pvp = listing_fields(data)
+    description, document, pvp = listing_fields(data)
     code = listing_invite(data)
     try:
         host = normalize_host(string(data, "host", 253))
@@ -591,9 +600,19 @@ def submit(request):
     except StatusError as error:
         raise ApiError(str(error), 422) from error
     checked_at = now()
-    server = publish(request.user, host, port, description, pvp, result, checked_at, guild_invite(code))
+    server = publish(
+        request.user,
+        host,
+        port,
+        description,
+        pvp,
+        result,
+        checked_at,
+        guild_invite(code),
+        description_document=document,
+    )
     server = with_listings(Server.objects).select_related("discord_invite__guild").get(pk=server.pk)
-    return JsonResponse(serialize(server, checked_at), status=201)
+    return JsonResponse(serialize(server, checked_at, include_document=True), status=201)
 
 
 @api("POST")
@@ -652,11 +671,11 @@ def manage(request, server_id):
         user_listings.filter(pk=server.pk).delete()
         return JsonResponse({"ok": True})
     data = body(request)
-    description, pvp = listing_fields(data)
+    description, document, pvp = listing_fields(data)
     if "discordInvite" in data:
         server.discord_invite = guild_invite(listing_invite(data))
-    server.description, server.pvp = description, pvp
-    server.save(update_fields=["description", "pvp", "discord_invite"])
+    server.description, server.description_document, server.pvp = description, document, pvp
+    server.save(update_fields=["description", "description_document", "pvp", "discord_invite"])
     return JsonResponse(serialize(server, now(), owner=True))
 
 
@@ -682,7 +701,13 @@ def brand_asset(request):
 def shell(request, **kwargs):
     return HttpResponse(
         Path(settings.WHITENOISE_ROOT, "index.html").read_text(encoding="utf-8"),
-        headers={"Cache-Control": "no-cache"},
+        headers={
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": (
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            ),
+        },
     )
 
 

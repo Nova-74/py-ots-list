@@ -232,6 +232,46 @@ def test_submit_and_manage(client, monkeypatch):
     assert client.get(f"/api/servers/{listing['id']}").status_code == 404
 
 
+def test_rich_description_round_trip_and_legacy_edits(client, monkeypatch):
+    owner = account()
+    client.force_login(owner)
+    submit = "/api/servers/submit"
+    probe = AsyncMock(return_value=RESULT)
+    monkeypatch.setattr(views, "probe", probe)
+    blocked = {"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}}]}
+    assert send(client, submit, {"host": "atlas.example", "descriptionDocument": blocked}).json() == {
+        "error": "invalid_description"
+    }
+    assert client.post(submit, "[" * 2000, content_type="application/json").json() == {
+        "error": "invalid_input"
+    }
+    probe.assert_not_awaited()
+    document = {
+        "type": "doc",
+        "content": [
+            {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Server rules"}]},
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": "<em>Read carefully</em>", "marks": [{"type": "bold"}]}],
+            },
+        ],
+    }
+    response = send(client, submit, {"host": "atlas.example", "descriptionDocument": document})
+    assert response.status_code == 201
+    listing = response.json()
+    endpoint = f"/api/servers/{listing['id']}"
+    assert listing["descriptionDocument"] == document
+    assert listing["description"] == "Server rules\n<em>Read carefully</em>"
+    assert client.get(endpoint).json()["descriptionDocument"] == document
+    assert client.get("/api/servers/mine").json()["items"][0]["descriptionDocument"] == document
+    assert "descriptionDocument" not in client.get("/api/servers").json()["items"][0]
+    assert send(client, endpoint + "/manage", {"descriptionDocument": blocked}, "patch").status_code == 400
+    assert client.get(endpoint).json()["descriptionDocument"] == document
+    assert send(client, endpoint + "/manage", {"description": "Legacy update"}, "patch").status_code == 200
+    assert client.get(endpoint).json()["description"] == "Legacy update"
+    assert client.get(endpoint).json()["descriptionDocument"] is None
+
+
 def test_traffic_batches_are_bounded_csrf_checked_and_visible_only_to_owners(monkeypatch):
     owner = account()
     world = add(owner, "tracked.example")
@@ -731,7 +771,10 @@ def test_shell_health_missing_and_admin(client, monkeypatch):
     with TemporaryDirectory(dir=Path.cwd()) as tmp_path:
         Path(tmp_path, "index.html").write_text("<body>OTS List</body>", encoding="utf8")
         with override_settings(WHITENOISE_ROOT=str(tmp_path), DEBUG=False):
-            assert "OTS List" in client.get("/").content.decode()
+            response = client.get("/")
+            assert "OTS List" in response.content.decode()
+            assert "script-src 'self'" in response["Content-Security-Policy"]
+            assert "object-src 'none'" in response["Content-Security-Policy"]
             assert client.get("/unrecognized").json()["error"] == "not_found"
     assert client.get("/healthz").status_code == 200
     monkeypatch.setattr(views.connection, "cursor", lambda: (_ for _ in ()).throw(DatabaseError()))
