@@ -10,7 +10,7 @@ from django.test import override_settings
 from django.utils.timezone import now
 
 from directory import services
-from directory.demo import WORLDS
+from directory.demo import DEMO_ADMIN_EMAIL, WORLDS, seed_demo_admin
 from directory.models import Account, Sample, Server
 
 
@@ -19,6 +19,7 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
     with pytest.raises(CommandError, match="OTS_DEMO"):
         call_command("seed_demo")
     assert not Server.objects.exists()
+    assert not Account.objects.filter(email=DEMO_ADMIN_EMAIL).exists()
     assert client.get("/api/session").json()["demo"] is False
 
     with override_settings(DEMO=True, PUBLIC_URL="https://ots.example"):
@@ -68,6 +69,30 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         row.refresh_from_db()
         assert row.online is False
         probe.assert_not_awaited()
+
+
+@pytest.mark.django_db
+def test_demo_admin_can_moderate_only_while_enabled(client):
+    password = "isolated-demo-fixture-password"
+    with override_settings(DEMO=True, DEMO_ADMIN_PASSWORD=password):
+        seed_demo_admin()
+        admin = Account.objects.get(email=DEMO_ADMIN_EMAIL)
+        assert admin.is_staff and not admin.is_superuser
+        assert admin.get_all_permissions() == {"directory.view_server", "directory.change_server"}
+        response = client.post(
+            "/admin/login/", {"username": DEMO_ADMIN_EMAIL, "password": password, "next": "/admin/"}
+        )
+        assert response.status_code == 302
+        assert client.get("/admin/directory/server/").status_code == 200
+        seed_demo_admin()
+        admin.refresh_from_db()
+        assert admin.check_password(password)
+
+    with override_settings(DEMO=True, DEMO_ADMIN_PASSWORD=""):
+        seed_demo_admin()
+        admin.refresh_from_db()
+        assert not admin.is_staff
+        assert client.get("/admin/directory/server/").status_code == 302
 
 
 def test_demo_uses_a_separate_database_file(monkeypatch):

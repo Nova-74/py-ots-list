@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { GooeyNav } from "@/components/ui/gooey-nav"
 import { DirectoryPage } from "./directory"
-import { AccountDialog, AccountPage, type DialogAction } from "./account"
+import { AccountDialog, AccountPage, type AuthSwitch, type DialogAction } from "./account"
 import { type Session, useResource, write } from "./api"
 import { translator, type Locale } from "./i18n"
 import { applyLocale, applyTheme, localeKey, preferredLocale, preferredTheme, themeKey } from "./preferences"
@@ -19,6 +19,7 @@ const ChartsPage = lazy(() => import("./charts"))
 
 const directActions = new Map<string, DialogAction>([
   ["/account/add", "add"], ["/account/sign-in", "sign-in"], ["/account/sign-up", "sign-up"],
+  ["/account/reset", "reset"], ["/account/reset-confirm", "reset-confirm"],
 ])
 
 export function App() {
@@ -79,6 +80,14 @@ export function App() {
     else dismiss(next === "listings" ? "/account/listings" : undefined)
   }
 
+  function switchDialog(mode: AuthSwitch) {
+    setDialog({ action: mode, addAfter })
+    if (direct) navigate({
+      pathname: "/account/" + mode,
+      search: next ? new URLSearchParams({ next }).toString() : "",
+    }, { replace: true })
+  }
+
   const directory = <DirectoryPage {...ui} />
 
   return <>
@@ -128,9 +137,7 @@ export function App() {
           <Route path="servers/:listing" element={<DetailPage {...ui} />} />
           <Route path="statistics" element={<StatsPage {...ui} />} />
           <Route path="charts" element={<ChartsPage {...ui} />} />
-          <Route path="account/add" element={directory} />
-          <Route path="account/sign-in" element={directory} />
-          <Route path="account/sign-up" element={directory} />
+          {Array.from(directActions.keys(), (path) => <Route key={path} path={path} element={directory} />)}
           <Route path="account/:action" element={<AccountPage {...account} onNew={() => openDialog("add", false)} />} />
           <Route path="*" element={<Text className="message">{t("not_found")}</Text>} />
         </Routes>
@@ -142,7 +149,7 @@ export function App() {
       onClosed={() => opener.current?.focus()}
       onNavigate={dismiss}
       onSignedIn={signedIn}
-      onSwitch={(mode) => setDialog({ action: mode, addAfter })}
+      onSwitch={switchDialog}
     />}
   </>
 }

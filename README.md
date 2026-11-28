@@ -12,6 +12,8 @@ Open [localhost:8080](http://localhost:8080). The directory starts empty. Create
 
 For a populated preview, set `OTS_DEMO=1` in `.env` or in your shell and run the same Compose command. Demo mode runs in one container with its own SQLite file, 12 fictional listings, and 30 days of sample history. Its status checks use fixtures and publishing is disabled. Set `OTS_DEMO=0` and run the Compose command again to return to the live database.
 
+In a local demo, sign in at `/admin/` as `admin@ots-list.example` with `OTS-List-Demo-Admin!2026` to moderate the demo listings. Set `OTS_DEMO_ADMIN_PASSWORD` in `.env` to override the password or set it to an empty value to disable demo staff access. A production demo requires an explicit password to enable this account.
+
 Replace `frontend/public/brand.svg` to update the logo and favicon together. With Compose, the asset is mounted read-only and a browser reload picks up the change.
 
 The app, web server and poller run in one container. The SQLite database and its WAL live in the `ots-data` volume. Use SQLite's online backup support or stop the container before backing up the volume. Create a staff account with `docker compose exec ots-list python manage.py createsuperuser` and open `/admin/` to delist or block listings.

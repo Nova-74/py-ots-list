@@ -138,8 +138,11 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .player-change[data-direction="-1"] { color: var(--chart-red); }
 .server-link { font-weight: 600; overflow-wrap: anywhere; }
 .server-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.server-discord-link { display: inline-flex; align-items: center; gap: 4px; }
-.server-discord-link svg { width: 12px; height: 12px; flex-shrink: 0; }
+.server-discord { display: inline-flex; align-items: center; gap: 4px; }
+.server-discord-link { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; }
+.server-discord-link:is(:hover, :focus-visible) { color: var(--foreground); background: var(--accent); }
+.server-discord-link:focus-visible { outline: 2px solid var(--ring); }
+.server-discord-link svg { width: 14px; height: 14px; }
 .server-status { white-space: nowrap; }
 .server-status > span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .message { display: flex; align-items: center; flex-direction: column; gap: 8px; padding: 20px 10px; text-align: center; color: var(--muted-foreground); }
@@ -242,18 +245,35 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .stat-section :is(td, th):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 
 .account { max-width: 480px; }
-.dialog-title { margin-bottom: 16px; }
 .account-dialog { max-height: calc(100dvh - 32px); }
-.dialog-title { font-size: 1.25rem; font-weight: 620; padding-right: 32px; }
-.dialog-close { position: absolute; top: 14px; right: 14px; }
+.account-dialog-heading { display: flex; flex-direction: column; gap: 6px; margin-bottom: 24px; }
+.account-dialog-heading img { width: 32px; height: 32px; margin-bottom: 8px; }
+.account-dialog-heading p { color: var(--muted-foreground); font-size: .875rem; line-height: 1.5; }
+.dialog-title { font-size: 1.625rem; line-height: 1.2; font-weight: 650; letter-spacing: -.025em; }
+.dialog-close { position: absolute; top: 16px; right: 16px; color: var(--muted-foreground); }
+.auth-form { display: flex; flex-direction: column; gap: 16px; }
+.auth-field { display: flex; flex-direction: column; gap: 6px; }
+.auth-field [data-slot=input], .auth-submit { height: 44px; }
+.auth-submit { width: 100%; }
+.auth-label-row, .auth-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.auth-label-row { justify-content: space-between; }
+.auth-footer { justify-content: center; border-top: 1px solid var(--border); padding-top: 12px; }
+.auth-footer p { color: var(--muted-foreground); font-size: .8125rem; }
+.auth-form .auth-link { min-height: 24px; height: auto; padding: 3px 0; font-size: .8125rem; }
+.password-input { position: relative; }
+.password-input [data-slot=input] { padding-inline-end: 48px; }
+.password-input .password-toggle { position: absolute; inset-block: 0; inset-inline-end: 0; width: 44px; height: 100%; color: var(--muted-foreground); }
+.auth-result { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.auth-result > svg { flex-shrink: 0; color: var(--chart-green); }
+.auth-result h2 { font-size: .9375rem; }
+.auth-result p { color: var(--muted-foreground); font-size: .8125rem; margin-top: 4px; }
+.account-dialog .form-panel [data-slot=label] { flex-direction: column; align-items: stretch; gap: 6px; }
 .form-panel { display: flex; flex-direction: column; gap: 14px; }
 .account > [data-slot=button] { margin-bottom: 14px; }
 .edit-listing { border-top: 1px solid var(--border); padding-block: 18px; }
-.button-row, .endpoint-fields, .account-links { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.button-row, .endpoint-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .endpoint-fields label:first-child { flex: 3 1 145px; }
 .endpoint-fields label:last-child { flex: 1 1 80px; }
-.account-links { justify-content: space-between; }
-.form-panel [data-variant=link] { width: fit-content; padding-inline: 0; }
 
 @media (max-width: 700px) {
   .frame { width: calc(100% - 28px); }

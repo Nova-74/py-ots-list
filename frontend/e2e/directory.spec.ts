@@ -187,16 +187,16 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
 
   await page.locator("header").getByRole("button", { name: "Sign in" }).click()
   await page.getByRole("button", { name: "Forgot password?" }).click()
-  await expect(page.getByRole("heading", { name: "Send reset link" })).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Reset your password" })).toBeVisible()
   await page.getByLabel("Email", { exact: true }).fill(email)
   await page.getByRole("button", { name: "Send reset link" }).click()
-  await expect(page.getByText("If the email is registered, check your inbox for a reset link.")).toBeVisible()
+  await expect(page.getByText("Check your inbox")).toBeVisible()
   const response = await request.get("/test-only/mail")
   await page.goto((await response.json()).link)
-  await page.getByLabel("New password").fill("Updated fixture password 2026!")
+  await page.getByLabel("New password", { exact: true }).fill("Updated fixture password 2026!")
   await page.getByRole("button", { name: "Set new password" }).click()
   await expect(page.getByText("Password changed.")).toBeVisible()
-  await page.locator("main").getByRole("link", { name: "Sign in" }).click()
+  await page.getByRole("button", { name: "Back to sign in" }).click()
   await credentials(page, "Updated fixture password 2026!")
   await page.getByRole("dialog").getByRole("button", { name: "Sign in", exact: true }).click()
   await page.getByRole("link", { name: "My listings" }).click()
@@ -273,7 +273,6 @@ test("page titles have the same top offset and content gap", async ({ page }) =>
     ["/statistics", "Statistics", ".totals"],
     ["/charts", "Charts", ".charts-content"],
     ["/account/listings", "My listings", ".account > [data-slot=button]"],
-    ["/account/reset", "Send reset link", ".account > form"],
   ] as const
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })

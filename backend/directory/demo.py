@@ -5,6 +5,7 @@ from datetime import timedelta
 from math import sin, tau
 
 from django.conf import settings
+from django.contrib.auth.models import Permission
 from django.db import transaction
 
 from .discord import seed_community
@@ -57,6 +58,7 @@ WORLDS = (
     World("Dawn Ridge", "dawn-ridge.example", "US", "open", "8.60", 0, 500, "10x"),
 )
 BY_HOST = {world.host: world for world in WORLDS}
+DEMO_ADMIN_EMAIL = "admin@ots-list.example"
 
 
 def active_players(base, stamp):
@@ -67,8 +69,27 @@ def active_players(base, stamp):
     return round(base * (1 + 0.28 * daily + 0.06 * short + 0.38 * momentum))
 
 
+def seed_demo_admin():
+    password = settings.DEMO_ADMIN_PASSWORD
+    if not password:
+        Account.objects.filter(email=DEMO_ADMIN_EMAIL).update(is_staff=False, is_superuser=False)
+        return
+    admin, _ = Account.objects.get_or_create(email=DEMO_ADMIN_EMAIL)
+    if not admin.check_password(password):
+        admin.set_password(password)
+    admin.is_staff = True
+    admin.is_superuser = False
+    admin.save(update_fields=["password", "is_staff", "is_superuser"])
+    admin.user_permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="directory", codename__in=["view_server", "change_server"]
+        )
+    )
+
+
 @transaction.atomic
 def seed_demo(stamp):
+    seed_demo_admin()
     demo_worlds = Server.objects.filter(host__in=BY_HOST, port=7171)
     demo_worlds.update(website=settings.PUBLIC_URL)
     Sample.objects.filter(server__in=demo_worlds, pvp="fun").update(pvp="")

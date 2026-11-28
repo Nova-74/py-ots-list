@@ -47,6 +47,9 @@ TEMPLATES = [
     }
 ]
 DEMO = os.environ.get("OTS_DEMO") == "1"
+DEMO_ADMIN_PASSWORD = os.environ.get(
+    "OTS_DEMO_ADMIN_PASSWORD", "" if PRODUCTION else "OTS-List-Demo-Admin!2026"
+)
 DATA_DIR = Path(os.environ.get("OTS_DATA_DIR", BASE_DIR))
 DATABASE_PATH = DATA_DIR / "demo.sqlite3" if DEMO else os.environ.get("OTS_DB", DATA_DIR / "otslist.sqlite3")
 DATABASES = {

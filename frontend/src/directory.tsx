@@ -143,10 +143,11 @@ export function DirectoryPage({ t, locale }: Ui) {
             </TableCell>
             <TableCell className="number" title={server.discord?.checkedAt
               ? `${t("checkedAt")} ${new Date(server.discord.checkedAt).toLocaleString(locale)}` : undefined}>
-              {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}
-              {server.discord?.url && <Caption><ExternalLink href={server.discord.url} target="_blank" rel="nofollow noopener noreferrer" className="server-link server-discord-link">
-                <DiscordIcon />{t("joinDiscord")}
-              </ExternalLink></Caption>}
+              <Inline className="server-discord">
+                {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}
+                {server.discord?.url && <ExternalLink href={server.discord.url} target="_blank" rel="nofollow noopener noreferrer"
+                  className="server-discord-link" aria-label={t("joinDiscord")} title={t("joinDiscord")}><DiscordIcon /></ExternalLink>}
+              </Inline>
             </TableCell>
             <TableCell className="number">{server.uptime.toLocaleString(locale)}%</TableCell><TableCell>{server.client || "—"}</TableCell>
             <TableCell>{server.country ? region(locale, server.country) : "—"}</TableCell>

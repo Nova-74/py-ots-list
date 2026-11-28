@@ -1,11 +1,12 @@
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { Box, Caption, Form, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Box, BrandImage, Caption, Form, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useId, useState, type FormEvent, type ReactNode } from "react"
 import { useSearchParams, useParams } from "react-router-dom"
+import { CheckCircle2, Eye, EyeOff, MailCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { type Server, type Session, useResource, write } from "./api"
@@ -16,11 +17,12 @@ type Context = Ui & { session?: Session; sessionError?: string; resetSession: ()
 type ListingProps = Ui & { session: Session }
 
 const titles = {
-  "sign-in": "signIn", "sign-up": "signUp", reset: "sendReset", "reset-confirm": "savePassword",
-  add: "add", listings: "myServers",
+  "sign-in": "signIn", "sign-up": "signUp", reset: "resetTitle", "reset-confirm": "savePassword", add: "add",
 } as const
-export type DialogAction = "sign-in" | "sign-up" | "add"
-type ResetAction = "reset" | "reset-confirm"
+const hints = { "sign-in": "signInHint", "sign-up": "signUpHint", reset: "resetHint", "reset-confirm": "resetConfirmHint" } as const
+export type DialogAction = keyof typeof titles
+type AuthAction = Exclude<DialogAction, "add">
+export type AuthSwitch = Exclude<AuthAction, "reset-confirm">
 
 function ListingFields({ t, server }: Pick<Ui, "t"> & { server?: Server }) {
   return <>
@@ -97,18 +99,26 @@ function SessionContent({ session, sessionError, resetSession, t, children }: Co
 type ModalHandlers = {
   onSignedIn: (session: Session) => void
   onNavigate: (path: string) => void
-  onSwitch: (mode: "sign-in" | "sign-up") => void
+  onSwitch: (mode: AuthSwitch) => void
 }
 
 export function AccountDialog({ action, onClose, onClosed, ...props }: Context & ModalHandlers & {
   action: DialogAction; onClose: () => void; onClosed: () => void
 }) {
+  const [email, setEmail] = useState("")
   const form = action === "add" && !props.session?.email ? "sign-up" : action
+  const hint = form === "add" ? (props.session?.demo ? "demo_read_only" : "addHint") : hints[form]
   return <Dialog open onOpenChange={onClose}>
     <DialogContent closeLabel={props.t("close")} onClosed={onClosed}>
-      <DialogTitle className="dialog-title">{props.t(titles[form])}</DialogTitle>
-      <SessionContent {...props}>{(session) =>
-        <AccountForm {...props} key={form} action={form} session={session} />}</SessionContent>
+      <Box className="account-dialog-heading">
+        <BrandImage />
+        <DialogTitle className="dialog-title">{props.t(titles[form])}</DialogTitle>
+        <DialogDescription>{props.t(hint)}</DialogDescription>
+      </Box>
+      <SessionContent {...props}>{(session) => form === "add"
+        ? <AddListingForm {...props} session={session} />
+        : <AuthForm {...props} key={form} action={form} session={session} email={email} onEmailChange={setEmail} />}
+      </SessionContent>
     </DialogContent>
   </Dialog>
 }
@@ -126,31 +136,12 @@ export function AccountPage(props: Context & { onNew: () => void }) {
       : <Button asChild><Link to="/account/sign-in?next=listings">{t("signIn")}</Link></Button>
     }</SessionContent>
   </Section>
-  if (action !== "reset" && action !== "reset-confirm") return <Text className="message">{t("not_found")}</Text>
-  return <Section className="account">
-    <PageHeader title={t(titles[action])} />
-    <SessionContent {...props}>{(session) =>
-      <AccountForm key={action} action={action} session={session} t={t} locale={locale} />}
-    </SessionContent>
-  </Section>
+  return <Text className="message">{t("not_found")}</Text>
 }
 
-type FormProps = ListingProps & (
-  { action: ResetAction } | ({ action: DialogAction } & ModalHandlers)
-)
-
-function AccountForm(props: FormProps) {
-  const { action, t, locale, session } = props
-  const [params] = useSearchParams()
+function AddListingForm({ t, locale, session, onNavigate }: ListingProps & Pick<ModalHandlers, "onNavigate">) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [complete, setComplete] = useState(false)
-  const adding = action === "add"
-  const reset = action === "reset"
-  const confirm = action === "reset-confirm"
-  const blocked = adding && session.demo
-  const signingIn = props.action === "sign-in"
-  const signingUp = props.action === "sign-up"
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -158,11 +149,70 @@ function AccountForm(props: FormProps) {
     setBusy(true)
     setError("")
     try {
-      if (props.action === "add") {
-        const listing = await write<Server>("/servers/submit", "POST", { ...fields, port: Number(fields.port) }, session.csrf, locale)
-        props.onNavigate(serverPath(listing.listing))
-      } else if ("onSignedIn" in props) {
-        props.onSignedIn(await write<Session>("/account/" + action, "POST", fields, session.csrf, locale))
+      const listing = await write<Server>("/servers/submit", "POST", { ...fields, port: Number(fields.port) }, session.csrf, locale)
+      onNavigate(serverPath(listing.listing))
+    } catch (failure) {
+      setError((failure as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Form className="form-panel" onSubmit={send}>
+    <Box className="endpoint-fields">
+      <Label>{t("host")}<Input required name="host" placeholder="status.example.com" autoCapitalize="none" maxLength={253} /></Label>
+      <Label>{t("port")}<Input required name="port" type="number" min={1024} max={65535} defaultValue={7171} /></Label>
+    </Box>
+    <ListingFields t={t} />
+    {error && <Alert variant="destructive"><AlertDescription>{t(errorKey(error))}</AlertDescription></Alert>}
+    <Button type="submit" disabled={busy || session.demo}>{t(busy ? "loading" : "verify")}</Button>
+  </Form>
+}
+
+function PasswordField({ action, t, busy, onReset }: Pick<Ui, "t"> & {
+  action: Exclude<AuthAction, "reset">; busy: boolean; onReset: () => void
+}) {
+  const id = useId()
+  const [revealed, setRevealed] = useState(false)
+  const signingIn = action === "sign-in"
+  return <Box className="auth-field">
+    <Box className="auth-label-row">
+      <Label htmlFor={id}>{t(action === "reset-confirm" ? "newPassword" : "password")}</Label>
+      {signingIn && <Button className="auth-link" variant="link" type="button" disabled={busy} onClick={onReset}>{t("forgot")}</Button>}
+    </Box>
+    <Box className="password-input">
+      <Input id={id} name="password" required type={revealed ? "text" : "password"} minLength={signingIn ? 1 : 12}
+        maxLength={128} autoComplete={signingIn ? "current-password" : "new-password"}
+        autoFocus={action === "reset-confirm"} aria-describedby={signingIn ? undefined : `${id}-hint`} />
+      <Button className="password-toggle" type="button" variant="ghost" size="icon-sm" aria-controls={id}
+        aria-label={t(revealed ? "hidePassword" : "showPassword")} onClick={() => setRevealed(!revealed)}>
+        {revealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+      </Button>
+    </Box>
+    {!signingIn && <Caption id={`${id}-hint`}>{t("passwordMinimum")}</Caption>}
+  </Box>
+}
+
+function AuthForm({ action, t, locale, session, email, onEmailChange, onSignedIn, onSwitch }: ListingProps
+  & Pick<ModalHandlers, "onSignedIn" | "onSwitch">
+  & { action: AuthAction; email: string; onEmailChange: (value: string) => void }) {
+  const [params] = useSearchParams()
+  const emailId = useId()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [complete, setComplete] = useState(false)
+  const reset = action === "reset"
+  const confirm = action === "reset-confirm"
+  const signingIn = action === "sign-in"
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    setBusy(true)
+    setError("")
+    try {
+      if (action === "sign-in" || action === "sign-up") {
+        onSignedIn(await write<Session>("/account/" + action, "POST", fields, session.csrf, locale))
       } else {
         const data = confirm ? { ...fields, uid: params.get("uid"), token: params.get("token") } : fields
         await write(confirm ? "/account/reset/confirm" : "/account/reset", "POST", data, session.csrf, locale)
@@ -175,28 +225,32 @@ function AccountForm(props: FormProps) {
     }
   }
 
-  if (complete) return <Box className="form-panel"><Text role="status">{t(confirm ? "resetDone" : "resetSent")}</Text>
-    <Button asChild variant="outline"><Link to="/account/sign-in">{t("signIn")}</Link></Button></Box>
-
-  return <Form className="form-panel" onSubmit={send}>
-    {adding && <>
-      <Text className="text-muted-foreground text-sm">{t(blocked ? "demo_read_only" : "addHint")}</Text>
-      <Box className="endpoint-fields">
-        <Label>{t("host")}<Input required name="host" placeholder="status.example.com" autoCapitalize="none" maxLength={253} /></Label>
-        <Label>{t("port")}<Input required name="port" type="number" min={1024} max={65535} defaultValue={7171} /></Label>
+  if (complete) return <Box className="auth-form">
+    <Box className="auth-result" role="status">
+      {reset ? <MailCheck size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
+      <Box>
+        <Subheading>{t(reset ? "checkInbox" : "resetDone")}</Subheading>
+        {reset && <Text>{t("resetSent")}</Text>}
       </Box>
-      <ListingFields t={t} />
-    </>}
-    {!adding && !confirm && <Label>{t("email")}<Input name="email" required type="email" autoComplete="email" maxLength={254} /></Label>}
-    {!adding && !reset && <Label>{t(confirm ? "newPassword" : "password")}
-      <Input name="password" required type="password" minLength={signingIn ? 1 : 12} maxLength={128}
-        autoComplete={signingIn ? "current-password" : "new-password"} /></Label>}
-    {error && <Alert variant="destructive"><AlertDescription>{t(errorKey(error))}</AlertDescription></Alert>}
-    <Button type="submit" disabled={busy || blocked}>{t(busy ? "loading" : adding ? "verify" : titles[action])}</Button>
-    {signingIn && <Box className="account-links">
-      <Button type="button" variant="link" onClick={() => props.onSwitch("sign-up")}>{t("signUp")}</Button>
-      <Button type="button" variant="link" onClick={() => props.onNavigate("/account/reset")}>{t("forgot")}</Button>
+    </Box>
+    <Button type="button" className="auth-submit" onClick={() => onSwitch("sign-in")}>{t("backToSignIn")}</Button>
+  </Box>
+
+  return <Form className="auth-form" onSubmit={send}>
+    {!confirm && <Box className="auth-field">
+      <Label htmlFor={emailId}>{t("email")}</Label>
+      <Input id={emailId} name="email" required type="email" autoComplete={reset ? "email" : "username"}
+        autoFocus autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={(event) => onEmailChange(event.target.value)} />
     </Box>}
-    {signingUp && <Button type="button" variant="link" onClick={() => props.onSwitch("sign-in")}>{t("signIn")}</Button>}
+    {action !== "reset" && <PasswordField action={action} t={t} busy={busy} onReset={() => onSwitch("reset")} />}
+    {error && <Alert variant="destructive"><AlertDescription>{t(errorKey(error))}</AlertDescription></Alert>}
+    <Button className="auth-submit" type="submit" disabled={busy}>{t(busy ? "loading" : reset ? "sendReset" : titles[action])}</Button>
+    {!confirm && <Box className="auth-footer">
+      {!reset && <Text>{t(signingIn ? "newAccountPrompt" : "existingAccountPrompt")}</Text>}
+      <Button className="auth-link" type="button" variant="link" disabled={busy}
+        onClick={() => onSwitch(signingIn ? "sign-up" : "sign-in")}>
+        {t(reset ? "backToSignIn" : signingIn ? "signUp" : "signIn")}
+      </Button>
+    </Box>}
   </Form>
 }
