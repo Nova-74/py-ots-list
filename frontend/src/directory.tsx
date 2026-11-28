@@ -7,6 +7,7 @@ import { Caption, ExternalLink, Form, Inline, Link, Nav, PageHeader, Section } f
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Gamepad2, Globe2, Swords, X } from "lucide-react"
 import { type FormEvent } from "react"
 import { trackListingLink, useDirectoryTraffic } from "./traffic"
+import { DirectoryFaq } from "./directory-faq"
 import { useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -170,5 +171,6 @@ export function DirectoryPage({ t, locale, trackTraffic }: Ui & { trackTraffic: 
           <Button variant="outline" disabled={data.page === data.pages} onClick={() => change("page", String(data.page + 1))}>{t("next")}<ArrowRight size={16} /></Button>
         </Nav>}
     </>}</Loaded></Section>
+    <DirectoryFaq t={t} />
   </>
 }

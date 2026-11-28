@@ -37,7 +37,19 @@
 .server-title-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted-foreground); }
 .server-title-details p { overflow-wrap: anywhere; }
 .server-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.directory-results { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
+.directory-faq { margin-top: clamp(32px, 5vw, 56px); padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
+.faq-thread { display: flex; flex-direction: column; gap: 10px; max-width: 42rem; }
+.faq-thread > [hidden] { display: none; }
+[data-slot=faq-question] { min-height: 42px; height: auto; max-width: 94%; align-self: flex-start; justify-content: space-between; gap: 12px; border-radius: 14px 14px 14px 5px; padding: 9px 13px; text-align: left; white-space: normal; scroll-margin-bottom: 176px; }
+[data-slot=faq-question][aria-expanded=true] svg { transform: rotate(180deg); }
+[data-slot=faq-question] svg { color: var(--muted-foreground); }
+[data-slot=faq-answer] { display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; margin-block: 2px 7px; }
+.faq-reply { display: flex; flex-direction: column; gap: 8px; max-width: 87%; min-width: 0; padding: 12px 15px; border-radius: 14px 14px 5px 14px; background: var(--primary); color: var(--primary-foreground); font-size: .875rem; line-height: 1.55; }
+.faq-reply a { text-decoration: underline; text-underline-offset: 3px; }
+.faq-reply code { padding: 5px 8px; border-radius: 5px; background: color-mix(in oklch, currentColor 10%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.faq-reply code span { white-space: nowrap; }
+.faq-avatar { display: flex; flex: 0 0 28px; align-items: center; justify-content: center; height: 28px; border: 1px solid var(--border); border-radius: 50%; }
+.faq-avatar img { width: 19px; height: 19px; }
 .search-dock {
   position: fixed;
   inset: auto 0 0;
@@ -305,7 +317,7 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 
 @media (max-width: 700px) {
   .frame { width: calc(100% - 28px); }
-  .directory-results { padding-bottom: calc(158px + env(safe-area-inset-bottom)); }
+  .directory-faq { padding-bottom: calc(158px + env(safe-area-inset-bottom)); }
   .filter-controls .filter-trigger { padding-inline: 4px; }
   .prompt-box [data-slot=textarea] { padding-right: 48px; }
   .prompt-actions button[type=submit] { position: absolute; top: 8px; right: 8px; }

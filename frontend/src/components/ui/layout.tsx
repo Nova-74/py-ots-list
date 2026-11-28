@@ -35,6 +35,7 @@ export function PageSection({ title, description, actions, level = 2, className,
 export function Subheading(props: ComponentProps<"h2">) { return <h2 {...props} /> }
 export function Text(props: ComponentProps<"p">) { return <p {...props} /> }
 export function Inline(props: ComponentProps<"span">) { return <span {...props} /> }
+export function Code(props: ComponentProps<"code">) { return <code {...props} /> }
 export function Caption(props: ComponentProps<"small">) { return <small {...props} /> }
 export function FactList(props: ComponentProps<"dl">) { return <dl {...props} /> }
 export function FactLabel(props: ComponentProps<"dt">) { return <dt {...props} /> }

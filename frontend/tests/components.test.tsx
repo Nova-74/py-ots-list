@@ -5,7 +5,7 @@ import { expect, it } from "vitest"
 
 const root = path.resolve("src")
 const primitives = new Set([
-  "ai-status", "badge", "button", "button-group", "chart", "delete-button", "dialog", "discord-icon", "dropdown-menu", "empty", "gooey-nav", "hook-sidebar", "input",
+  "ai-status", "badge", "button", "button-group", "chart", "delete-button", "dialog", "discord-icon", "dropdown-menu", "empty", "faq", "gooey-nav", "hook-sidebar", "input",
   "label", "layout", "model-picker", "native-select", "prompt-box", "table", "textarea", "toast",
 ].map((name) => path.join(root, "components", "ui", name + ".tsx")))
 const framework = new Set(["react", "react-dom/client", "react-router-dom", "lucide-react"])
