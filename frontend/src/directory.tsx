@@ -30,7 +30,7 @@ export function DirectoryPage({ t, locale }: Ui) {
   const sort = params.get("sort")
   const requestParams = new URLSearchParams(params)
   if (sort === "country") requestParams.set("lang", locale)
-  const directory = useResource<Directory>("/servers?" + requestParams)
+  const directory = useResource<Directory>("/servers?" + requestParams, locale)
   const facets = directory.latest
   const results = { ...directory, data: directory.data ?? facets }
   const updating = !directory.data && !directory.error

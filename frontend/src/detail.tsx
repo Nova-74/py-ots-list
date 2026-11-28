@@ -12,7 +12,7 @@ import { address, Loaded, serverPath, ServerStatus, type Ui } from "./shared"
 
 function PlayerChart({ id, t, locale }: Ui & { id: number }) {
   const [range, setRange] = useState<HistoryRange>("24h")
-  const load = useResource<History>(`/servers/${id}/history?range=${range}`)
+  const load = useResource<History>(`/servers/${id}/history?range=${range}`, locale)
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
   const label = (point: unknown) => date.format(Number(point))
   const tick = new Intl.DateTimeFormat(locale, range === "24h"
@@ -80,7 +80,7 @@ function ServerLinks({ server, t }: { server: Server; t: Ui["t"] }) {
 
 export default function DetailPage({ t, locale }: Ui) {
   const { listing } = useParams()
-  const load = useResource<Server>(`/servers/by-listing/${encodeURIComponent(listing!)}`)
+  const load = useResource<Server>(`/servers/by-listing/${encodeURIComponent(listing!)}`, locale)
   const server = load.data ?? (load.latest?.listing === listing ? load.latest : undefined)
   const { pathname, search, hash } = useLocation()
   const count = new Intl.NumberFormat(locale).format

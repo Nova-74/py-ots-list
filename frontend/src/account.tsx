@@ -1,19 +1,19 @@
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Box, BrandImage, Caption, Form, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import { useId, useState, type FormEvent, type ReactNode } from "react"
-import { useSearchParams, useParams } from "react-router-dom"
+import { Toaster, toast } from "@/components/ui/toast"
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import { useSearchParams } from "react-router-dom"
 import { CheckCircle2, Eye, EyeOff, MailCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { type Server, type Session, useResource, write } from "./api"
 import { errorKey, pvpTypes } from "./i18n"
-import { address, Loaded, Pending, ReadError, serverPath, type Ui } from "./shared"
+import { address, Loaded, Pending, serverPath, type Ui } from "./shared"
 
-type Context = Ui & { session?: Session; sessionError?: string; resetSession: () => void }
+type Context = Ui & { session?: Session; sessionError?: string }
 type ListingProps = Ui & { session: Session }
 
 const titles = {
@@ -23,6 +23,31 @@ const hints = { "sign-in": "signInHint", "sign-up": "signUpHint", reset: "resetH
 export type DialogAction = keyof typeof titles
 type AuthAction = Exclude<DialogAction, "add">
 export type AuthSwitch = Exclude<AuthAction, "reset-confirm">
+
+const fieldErrors: Record<string, string> = {
+  email: "invalid_email", password: "weak_password", host: "invalid_endpoint",
+  port: "invalid_endpoint", discordInvite: "invalid_discord",
+}
+
+function useFormErrors(t: Ui["t"]) {
+  const id = useId()
+  useEffect(() => () => { toast.dismiss(id) }, [id])
+
+  function show(error: string) {
+    toast.error(t(errorKey(error)), { id, closeLabel: t("dismissNotification") })
+  }
+
+  function onInvalid(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const field = event.target as HTMLInputElement
+    const firstInvalid = Array.from(event.currentTarget.querySelectorAll("input")).find((input) => !input.validity.valid)
+    if (firstInvalid !== field) return
+    field.focus()
+    show(field.name === "password" && field.validity.valueMissing ? "required_password" : fieldErrors[field.name])
+  }
+
+  return { show, onInvalid, clear: () => toast.dismiss(id) }
+}
 
 function ListingFields({ t, server }: Pick<Ui, "t"> & { server?: Server }) {
   return <>
@@ -40,7 +65,7 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
 }) {
   const [message, setMessage] = useState("")
   const [current, setCurrent] = useState(server)
-  const [error, setError] = useState(false)
+  const errors = useFormErrors(t)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
 
@@ -49,21 +74,20 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
     setMessage("")
     try {
       const updated = await write<Server>(`/servers/${server.id}/manage`, method, data, session.csrf, locale)
+      errors.clear()
       if (method === "DELETE") onWithdraw()
       else {
         setCurrent(updated)
         setMessage(t("saved"))
-        setError(false)
       }
     } catch (failure) {
-      setMessage(t(errorKey((failure as Error).message)))
-      setError(true)
+      errors.show((failure as Error).message)
     } finally {
       setBusy(false)
     }
   }
 
-  return <Form className="form-panel edit-listing" onSubmit={(event) => {
+  return <Form className="form-panel edit-listing" onInvalid={errors.onInvalid} onSubmit={(event) => {
     event.preventDefault()
     void change("PATCH", Object.fromEntries(new FormData(event.currentTarget)))
   }}>
@@ -76,23 +100,23 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
     {confirm && <Box className="button-row">
       <Text>{t("confirmWithdraw")}</Text><Button disabled={busy} type="button" variant="destructive" onClick={() => void change("DELETE", {})}>{t("withdraw")}</Button>
     </Box>}
-    {message && <Text role={error ? "alert" : "status"}>{message}</Text>}
+    {message && <Text role="status">{message}</Text>}
   </Form>
 }
 
 function MyListings(props: ListingProps) {
-  const load = useResource<{ items: Server[] }>("/servers/mine")
+  const load = useResource<{ items: Server[] }>("/servers/mine", props.locale)
   return <Loaded load={load} t={props.t}>{({ items }) => items.length ?
     items.map((server) => <EditListing key={server.id} server={server} onWithdraw={load.retry} {...props} />)
     : <Text>{props.t("noListings")}</Text>}</Loaded>
 }
 
 
-function SessionContent({ session, sessionError, resetSession, t, children }: Context & {
+function SessionContent({ session, sessionError, t, children }: Context & {
   children: (active: Session) => ReactNode
 }) {
   if (session) return children(session)
-  if (sessionError) return <ReadError error={sessionError} retry={resetSession} t={t} />
+  if (sessionError) return null
   return <Pending t={t} />
 }
 
@@ -109,7 +133,7 @@ export function AccountDialog({ action, onClose, onClosed, ...props }: Context &
   const form = action === "add" && !props.session?.email ? "sign-up" : action
   const hint = form === "add" ? (props.session?.demo ? "demo_read_only" : "addHint") : hints[form]
   return <Dialog open onOpenChange={onClose}>
-    <DialogContent closeLabel={props.t("close")} onClosed={onClosed}>
+    <DialogContent closeLabel={props.t("close")} onClosed={onClosed} notifications={<Toaster label={props.t("notifications")} />}>
       <Box className="account-dialog-heading">
         <BrandImage />
         <DialogTitle className="dialog-title">{props.t(titles[form])}</DialogTitle>
@@ -124,9 +148,8 @@ export function AccountDialog({ action, onClose, onClosed, ...props }: Context &
 }
 
 export function AccountPage(props: Context & { onNew: () => void }) {
-  const { action } = useParams()
   const { t, locale } = props
-  if (action === "listings") return <Section className="account">
+  return <Section className="account">
     <PageHeader title={t("myServers")} />
     <SessionContent {...props}>{(session) => session.email
       ? <>
@@ -136,35 +159,32 @@ export function AccountPage(props: Context & { onNew: () => void }) {
       : <Button asChild><Link to="/account/sign-in?next=listings">{t("signIn")}</Link></Button>
     }</SessionContent>
   </Section>
-  return <Text className="message">{t("not_found")}</Text>
 }
 
 function AddListingForm({ t, locale, session, onNavigate }: ListingProps & Pick<ModalHandlers, "onNavigate">) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const errors = useFormErrors(t)
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = Object.fromEntries(new FormData(event.currentTarget))
     setBusy(true)
-    setError("")
     try {
       const listing = await write<Server>("/servers/submit", "POST", { ...fields, port: Number(fields.port) }, session.csrf, locale)
       onNavigate(serverPath(listing.listing))
     } catch (failure) {
-      setError((failure as Error).message)
+      errors.show((failure as Error).message)
     } finally {
       setBusy(false)
     }
   }
 
-  return <Form className="form-panel" onSubmit={send}>
+  return <Form className="form-panel" onInvalid={errors.onInvalid} onSubmit={send}>
     <Box className="endpoint-fields">
       <Label>{t("host")}<Input required name="host" placeholder="status.example.com" autoCapitalize="none" maxLength={253} /></Label>
       <Label>{t("port")}<Input required name="port" type="number" min={1024} max={65535} defaultValue={7171} /></Label>
     </Box>
     <ListingFields t={t} />
-    {error && <Alert variant="destructive"><AlertDescription>{t(errorKey(error))}</AlertDescription></Alert>}
     <Button type="submit" disabled={busy || session.demo}>{t(busy ? "loading" : "verify")}</Button>
   </Form>
 }
@@ -199,7 +219,7 @@ function AuthForm({ action, t, locale, session, email, onEmailChange, onSignedIn
   const [params] = useSearchParams()
   const emailId = useId()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const errors = useFormErrors(t)
   const [complete, setComplete] = useState(false)
   const reset = action === "reset"
   const confirm = action === "reset-confirm"
@@ -209,17 +229,17 @@ function AuthForm({ action, t, locale, session, email, onEmailChange, onSignedIn
     event.preventDefault()
     const fields = Object.fromEntries(new FormData(event.currentTarget))
     setBusy(true)
-    setError("")
     try {
       if (action === "sign-in" || action === "sign-up") {
         onSignedIn(await write<Session>("/account/" + action, "POST", fields, session.csrf, locale))
       } else {
         const data = confirm ? { ...fields, uid: params.get("uid"), token: params.get("token") } : fields
         await write(confirm ? "/account/reset/confirm" : "/account/reset", "POST", data, session.csrf, locale)
+        errors.clear()
         setComplete(true)
       }
     } catch (failure) {
-      setError((failure as Error).message)
+      errors.show((failure as Error).message)
     } finally {
       setBusy(false)
     }
@@ -236,14 +256,13 @@ function AuthForm({ action, t, locale, session, email, onEmailChange, onSignedIn
     <Button type="button" className="auth-submit" onClick={() => onSwitch("sign-in")}>{t("backToSignIn")}</Button>
   </Box>
 
-  return <Form className="auth-form" onSubmit={send}>
+  return <Form className="auth-form" onInvalid={errors.onInvalid} onSubmit={send}>
     {!confirm && <Box className="auth-field">
       <Label htmlFor={emailId}>{t("email")}</Label>
       <Input id={emailId} name="email" required type="email" autoComplete={reset ? "email" : "username"}
         autoFocus autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={(event) => onEmailChange(event.target.value)} />
     </Box>}
     {action !== "reset" && <PasswordField action={action} t={t} busy={busy} onReset={() => onSwitch("reset")} />}
-    {error && <Alert variant="destructive"><AlertDescription>{t(errorKey(error))}</AlertDescription></Alert>}
     <Button className="auth-submit" type="submit" disabled={busy}>{t(busy ? "loading" : reset ? "sendReset" : titles[action])}</Button>
     {!confirm && <Box className="auth-footer">
       {!reset && <Text>{t(signingIn ? "newAccountPrompt" : "existingAccountPrompt")}</Text>}

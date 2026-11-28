@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { App } from "../src/app"
-import { AccountPage } from "../src/account"
-import { errorKey, region, translator } from "../src/i18n"
+import { errorKey, region } from "../src/i18n"
 import type { Server, Session } from "../src/api"
 
 const server: Server = {
@@ -74,6 +73,10 @@ async function selectFilter(name: string, value: string) {
 
 function fill(name: string, value: string) {
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
+}
+
+function notifications() {
+  return within(screen.getByRole("region", { name: /^Notifications/ }))
 }
 
 describe("directory and preferences", () => {
@@ -219,9 +222,9 @@ describe("directory and preferences", () => {
   it("reports a failed query and can retry", async () => {
     routes["/api/servers"] = fail()
     visit()
-    await screen.findByText("Could not complete the request.")
+    await notifications().findByText("Could not complete the request.")
     routes["/api/servers"] = many
-    click("Try again")
+    fireEvent.click(notifications().getByRole("button", { name: "Try again" }))
     await screen.findByText(server.name)
     expect(errorKey("unexpected")).toBe("failed")
   })
@@ -483,28 +486,37 @@ describe("server information", () => {
 
   it("covers unknown routes, server URLs and actions", async () => {
     const page = visit("/missing")
-    expect(screen.getByText("Page not found.")).toBeVisible()
+    expect(await notifications().findByText("Page not found.")).toBeVisible()
     page.unmount()
     const invalidServer = visit("/servers/unknown-listing")
-    expect(await screen.findByText("Page not found.")).toBeVisible()
+    expect(await notifications().findByText("Page not found.")).toBeVisible()
     invalidServer.unmount()
     visit("/account/unknown")
-    expect(screen.getByText("Page not found.")).toBeVisible()
-  })
-
-  it("handles an action route without its parameter", () => {
-    render(<MemoryRouter><Routes><Route index element={<AccountPage t={translator("en")} locale="en"
-      resetSession={vi.fn()} onNew={vi.fn()} />} /></Routes></MemoryRouter>)
-    expect(screen.getByText("Page not found.")).toBeVisible()
+    expect(await notifications().findByText("Page not found.")).toBeVisible()
   })
 })
 
 describe("accounts and submissions", () => {
+  it("toasts invalid fields in order and focuses the first one without submitting", async () => {
+    visit("/account/sign-up")
+    const email = await screen.findByLabelText("Email")
+    click("Sign up")
+    await notifications().findByText("Enter a valid email address.")
+    expect(email).toHaveFocus()
+    expect(notifications().queryByText("Enter a password.")).not.toBeInTheDocument()
+
+    fill("Email", "test@example.com")
+    click("Sign up")
+    await notifications().findByText("Enter a password.")
+    expect(screen.getByLabelText("Password")).toHaveFocus()
+    expect(fetcher.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false)
+  })
+
   it("shows loading and recovers from a session error", async () => {
     routes["/api/session"] = fail("csrf")
     visit("/account/add")
     expect(within(screen.getByRole("dialog")).getByText("Loading…")).toBeVisible()
-    await screen.findByText("Could not complete the request.")
+    await notifications().findByText("Could not complete the request.")
     routes["/api/session"] = guest
     click("Try again")
     await screen.findByLabelText("Email")
@@ -523,7 +535,7 @@ describe("accounts and submissions", () => {
     expect(screen.getByLabelText("Status port")).toHaveValue(7171)
     click("Close")
     click("Sign out")
-    await screen.findByRole("alert")
+    await notifications().findByText("Could not complete the request.")
     routes["POST /api/account/sign-out"] = guest
     click("Sign out")
     await screen.findByRole("heading", { name: "Open Tibia servers" })
@@ -551,7 +563,7 @@ describe("accounts and submissions", () => {
     fill("Status host", "atlas.example")
     fill("Status port", "24151")
     click("Check and publish")
-    await screen.findByRole("alert")
+    await notifications().findByText(/Server did not respond/)
     routes["POST /api/servers/submit"] = server
     click("Check and publish")
     await screen.findByRole("heading", { name: server.name })
@@ -591,7 +603,7 @@ describe("accounts and submissions", () => {
     expect(screen.getByText("Discord invite expired")).toBeVisible()
     fill("Discord invite (optional)", "https://discord.gg/new")
     click("Save changes")
-    await screen.findByRole("alert")
+    await notifications().findByText("Check the form and try again.")
     routes["PATCH /api/servers/42/manage"] = { ...server, discord: { status: "pending", url: "https://discord.gg/new" } }
     click("Save changes")
     await screen.findByText("Changes saved.")
@@ -605,6 +617,19 @@ describe("accounts and submissions", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Withdraw listing" })[1])
     await screen.findByText("You have no active listings.")
   })
+})
+
+it("shows one retry toast for a failed request shared by several chart sections", async () => {
+  routes["/api/charts?range=7d"] = fail()
+  routes["/api/charts/popularity"] = { total: 0, worlds: [], otherPlayers: 0, client: [], pvp: [] }
+  routes["/api/charts/movers"] = { gains: [], losses: [], comparable: 0 }
+  visit("/charts")
+  await notifications().findByText("Could not complete the request.")
+  expect(notifications().getAllByRole("button", { name: "Try again" })).toHaveLength(1)
+  routes["/api/charts?range=7d"] = { points: [], clientHistory: { series: [], points: [] }, pvpHistory: { series: [], points: [] }, drops: [] }
+  fireEvent.click(notifications().getByRole("button", { name: "Try again" }))
+  await screen.findByText("No comparable drops in this range.")
+  await waitFor(() => expect(notifications().queryByText("Could not complete the request.")).not.toBeInTheDocument())
 })
 
 describe("search and modal edge cases", () => {
@@ -663,7 +688,10 @@ describe("search and modal edge cases", () => {
     click("Hide password")
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password")
     click("Sign in")
-    await screen.findByRole("alert")
+    await notifications().findByText("The email or password is incorrect.")
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument()
+    fireEvent.click(notifications().getByRole("button", { name: "Dismiss notification" }))
+    await waitFor(() => expect(notifications().queryByText("The email or password is incorrect.")).not.toBeInTheDocument())
     click("Forgot password?")
     const reset = within(await screen.findByRole("dialog", { name: "Reset your password" }))
     expect(reset.getByLabelText("Email")).toHaveValue("recovery@example.com")
@@ -680,6 +708,6 @@ describe("search and modal edge cases", () => {
     const view = visit()
     view.unmount()
     await act(async () => { reject(new Error("obsolete")) })
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.queryByText("obsolete")).not.toBeInTheDocument()
   })
 })

@@ -1,10 +1,8 @@
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Box, FactLabel, FactList, FactValue, Inline, Text } from "@/components/ui/layout"
 import { type ReactNode } from "react"
-import { Button } from "@/components/ui/button"
 import { type Load, type Server, type Summary } from "./api"
-import { errorKey, type Key, type Locale } from "./i18n"
+import type { Key, Locale } from "./i18n"
 
 export type Translate = (key: Key) => string
 export type Ui = { t: Translate; locale: Locale }
@@ -13,17 +11,10 @@ export function Pending({ t }: { t: Translate }) {
   return <Text className="message" role="status">{t("loading")}</Text>
 }
 
-export function ReadError({ error, retry, t }: { error: string; retry: () => void; t: Translate }) {
-  return <Alert className="message">
-    <AlertDescription>{t(errorKey(error))}</AlertDescription>
-    <Button variant="outline" onClick={retry}>{t("retry")}</Button>
-  </Alert>
-}
-
 export function Loaded<T>({ load, t, children }: {
   load: Load<T>; t: Translate; children: (data: T) => ReactNode;
 }) {
-  if (load.error) return <ReadError error={load.error} retry={load.retry} t={t} />
+  if (load.error) return null
   if (!load.data) return <Pending t={t} />
   return children(load.data)
 }

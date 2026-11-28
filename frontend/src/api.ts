@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
-import type { Locale, Pvp } from "./i18n"
+import { useCallback, useEffect, useId, useState } from "react"
+import { toast } from "@/components/ui/toast"
+import { errorKey, translator, type Locale, type Pvp } from "./i18n"
 
 export type Session = { email: string | null; csrf: string; demo: boolean }
 export type Status = "online" | "offline" | "stale"
@@ -58,7 +59,8 @@ export function write<T>(path: string, method: string, data: object, csrf: strin
 }
 
 export type Load<T> = { data?: T; latest?: T; error?: string; retry: () => void }
-export function useResource<T>(path: string): Load<T> {
+export function useResource<T>(path: string, locale: Locale): Load<T> {
+  const notice = useId()
   const [version, setVersion] = useState(0)
   const [result, setResult] = useState<{ path: string; data?: T; error?: string }>()
   useEffect(() => {
@@ -69,10 +71,21 @@ export function useResource<T>(path: string): Load<T> {
     )
     return () => controller.abort()
   }, [path, version])
+  const retry = useCallback(() => { setResult(undefined); setVersion((value) => value + 1) }, [])
+  const error = result?.path === path ? result.error : undefined
+  useEffect(() => {
+    if (!error) return
+    const t = translator(locale)
+    toast.error(t(errorKey(error)), {
+      id: notice, duration: Infinity, dismissible: false, closeLabel: t("dismissNotification"),
+      action: { label: t("retry"), onClick: retry },
+    })
+    return () => { toast.dismiss(notice) }
+  }, [error, path, locale, notice, retry])
   return {
     latest: result?.data,
     data: result?.path === path ? result.data : undefined,
-    error: result?.path === path ? result.error : undefined,
-    retry: () => { setResult(undefined); setVersion(version + 1) },
+    error,
+    retry,
   }
 }

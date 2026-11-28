@@ -21,7 +21,7 @@ function Breakdown({ heading, dimension, rows, t, locale }: Ui & {
 }
 
 export default function StatsPage({ t, locale }: Ui) {
-  const load = useResource<Statistics>("/statistics")
+  const load = useResource<Statistics>("/statistics", locale)
   return <>
     <PageHeader title={t("stats")} />
     <Loaded load={load} t={t}>{(data) => <>

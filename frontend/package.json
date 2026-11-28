@@ -14,6 +14,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "figma-squircle": "^1.1.0",
     "lucide-react": "^1.82.0",
     "motion": "^14.14.0",
     "radix-ui": "^1.8.1",
@@ -21,6 +22,7 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "recharts": "^3.11.2",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.1"
   },
   "devDependencies": {

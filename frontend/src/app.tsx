@@ -1,17 +1,17 @@
-import { lazy, Suspense, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react"
 import { ChevronDown, Moon, Sun } from "lucide-react"
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Box, BrandImage, ExternalLink, Header, Link, Main, Text } from "@/components/ui/layout"
+import { Box, BrandImage, ExternalLink, Header, Link, Main } from "@/components/ui/layout"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { GooeyNav } from "@/components/ui/gooey-nav"
+import { Toaster, toast } from "@/components/ui/toast"
 import { DirectoryPage } from "./directory"
 import { AccountDialog, AccountPage, type AuthSwitch, type DialogAction } from "./account"
 import { type Session, useResource, write } from "./api"
-import { translator, type Locale } from "./i18n"
+import { errorKey, translator, type Locale } from "./i18n"
 import { applyLocale, applyTheme, localeKey, preferredLocale, preferredTheme, themeKey } from "./preferences"
-import { Pending } from "./shared"
+import { Pending, type Translate } from "./shared"
 
 const DetailPage = lazy(() => import("./detail"))
 const StatsPage = lazy(() => import("./statistics"))
@@ -22,14 +22,25 @@ const directActions = new Map<string, DialogAction>([
   ["/account/reset", "reset"], ["/account/reset-confirm", "reset-confirm"],
 ])
 
+function MissingPage({ t }: { t: Translate }) {
+  const id = useId()
+  const title = t("not_found")
+  const closeLabel = t("dismissNotification")
+  useEffect(() => {
+    toast.error(title, { id, closeLabel })
+    return () => { toast.dismiss(id) }
+  }, [id, title, closeLabel])
+  return null
+}
+
 export function App() {
   const [locale, setLocale] = useState(preferredLocale)
   const [theme, setTheme] = useState(preferredTheme)
   const [session, setSession] = useState<Session>()
-  const [accountError, setAccountError] = useState(false)
   const [dialog, setDialog] = useState<{ action: DialogAction; addAfter: boolean }>()
   const opener = useRef<HTMLElement>(null)
-  const load = useResource<Session>("/session")
+  const signOutError = useId()
+  const load = useResource<Session>("/session", locale)
   const active = session ?? load.data
   const t = translator(locale)
   const ui = { t, locale }
@@ -39,15 +50,15 @@ export function App() {
   const action = dialog?.action ?? direct
   const next = new URLSearchParams(location.search).get("next")
   const addAfter = dialog?.addAfter ?? (action === "add" || next === "add")
-  const account = { ...ui, session: active, resetSession: load.retry, sessionError: load.error }
+  const account = { ...ui, session: active, sessionError: load.error }
 
   async function signOut() {
     try {
       setSession(await write<Session>("/account/sign-out", "POST", {}, active!.csrf, locale))
-      setAccountError(false)
+      toast.dismiss(signOutError)
       navigate("/")
-    } catch {
-      setAccountError(true)
+    } catch (failure) {
+      toast.error(t(errorKey((failure as Error).message)), { id: signOutError, closeLabel: t("dismissNotification") })
     }
   }
 
@@ -130,7 +141,6 @@ export function App() {
       </Box>
     </Header>
     <Main className="frame main" id="content">
-      {accountError && <Alert><AlertDescription>{t("failed")}</AlertDescription></Alert>}
       <Suspense fallback={<Pending t={t} />}>
         <Routes>
           <Route index element={directory} />
@@ -138,18 +148,18 @@ export function App() {
           <Route path="statistics" element={<StatsPage {...ui} />} />
           <Route path="charts" element={<ChartsPage {...ui} />} />
           {Array.from(directActions.keys(), (path) => <Route key={path} path={path} element={directory} />)}
-          <Route path="account/:action" element={<AccountPage {...account} onNew={() => openDialog("add", false)} />} />
-          <Route path="*" element={<Text className="message">{t("not_found")}</Text>} />
+          <Route path="account/listings" element={<AccountPage {...account} onNew={() => openDialog("add", false)} />} />
+          <Route path="*" element={<MissingPage key={location.pathname} t={t} />} />
         </Routes>
       </Suspense>
     </Main>
-    {action && <AccountDialog
+    {action ? <AccountDialog
       {...account} action={action}
       onClose={() => dismiss()}
       onClosed={() => opener.current?.focus()}
       onNavigate={dismiss}
       onSignedIn={signedIn}
       onSwitch={switchDialog}
-    />}
+    /> : <Toaster label={t("notifications")} />}
   </>
 }

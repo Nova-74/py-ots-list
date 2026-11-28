@@ -34,9 +34,9 @@ const versionKey = (version: string | null) => version ? `value:${version}` : ve
 
 export default function ChartsPage({ t, locale }: Ui) {
   const [range, setRange] = useState<HistoryRange>("7d")
-  const timeline = useResource<ChartHistory>(`/charts?range=${range}`)
-  const popularity = useResource<Popularity>("/charts/popularity")
-  const daily = useResource<DailyMovers>("/charts/movers")
+  const timeline = useResource<ChartHistory>(`/charts?range=${range}`, locale)
+  const popularity = useResource<Popularity>("/charts/popularity", locale)
+  const daily = useResource<DailyMovers>("/charts/movers", locale)
   const format = useChartFormat(locale, range)
   const clientColors = shareColors([
     ...(popularity.data?.client.map(({ name }) => versionKey(name)) ?? []),

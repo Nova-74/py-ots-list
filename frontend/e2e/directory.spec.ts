@@ -8,6 +8,33 @@ async function credentials(page: Page, secret: string) {
   await page.getByLabel("Password", { exact: true }).fill(secret)
 }
 
+for (const { language, viewport, signIn, emailLabel, error, notifications, dismiss } of [
+  { language: "English", viewport: { width: 1280, height: 860 }, signIn: "Sign in", emailLabel: "Email",
+    error: "Enter a valid email address.", notifications: /^Notifications/, dismiss: "Dismiss notification" },
+  { language: "Polski", viewport: { width: 390, height: 844 }, signIn: "Zaloguj się", emailLabel: "E-mail",
+    error: "Podaj poprawny adres e-mail.", notifications: /^Powiadomienia/, dismiss: "Zamknij powiadomienie" },
+]) {
+  test(`shows and dismisses a ${language} validation toast without closing the dialog`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto("/")
+    if (language === "Polski") {
+      await page.getByRole("button", { name: "Switch to light theme" }).click()
+      await page.getByRole("button", { name: "Language" }).click()
+      await page.getByRole("menuitemradio", { name: "Polski" }).click()
+    }
+    await page.getByRole("button", { name: signIn }).click()
+    const dialog = page.getByRole("dialog", { name: signIn })
+    await dialog.getByRole("button", { name: signIn, exact: true }).click()
+    const notice = dialog.getByRole("region", { name: notifications })
+    await expect(notice.getByText(error)).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByLabel(emailLabel, { exact: true })).toBeFocused()
+    await expect(dialog.locator("form")).not.toContainText(error)
+    await notice.getByRole("button", { name: dismiss }).click()
+    await expect(notice.getByText(error)).toBeHidden()
+    await expect(dialog).toBeVisible()
+  })
+}
+
 test("register, verify and manage a listing, filter, chart and recover an account", async ({ page, request }) => {
   await page.goto("/")
   await expect(page.getByRole("heading", { name: "Open Tibia servers" })).toBeVisible()
@@ -33,7 +60,7 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
   await expect(page.getByRole("dialog", { name: "Add a server" })).toBeVisible()
   await page.getByLabel("Status host").fill("offline.example")
   await page.getByRole("button", { name: "Check and publish" }).click()
-  await expect(page.getByRole("alert")).toContainText("did not respond")
+  await expect(page.getByRole("region", { name: /^Notifications/ })).toContainText("did not respond")
   await page.getByLabel("Status host").fill("atlas.example")
   await page.getByLabel("Discord invite (optional)").fill("https://discord.gg/atlas-fixture")
   await page.getByLabel("Status port").fill("23151")
