@@ -285,7 +285,18 @@ test("mobile controls work by keyboard and persist appearance and language", asy
   expect(bounds!.y + bounds!.height).toBeGreaterThan(800)
 })
 
-test("homepage FAQ opens by touch below the directory and clears the search dock", async ({ browser }) => {
+test("homepage FAQ uses centered prose and opens below the directory on desktop and mobile", async ({ browser, page: desktop }) => {
+  await desktop.setViewportSize({ width: 1280, height: 900 })
+  await desktop.emulateMedia({ reducedMotion: "no-preference" })
+  await desktop.goto("/")
+  const desktopFaq = desktop.getByRole("region", { name: "Frequently asked questions" })
+  const [mainBox, proseBox] = await Promise.all([desktop.getByRole("main").boundingBox(), desktopFaq.boundingBox()])
+  expect(proseBox!.width).toBeLessThan(mainBox!.width)
+  expect(proseBox!.x + proseBox!.width / 2).toBeCloseTo(mainBox!.x + mainBox!.width / 2)
+  await desktopFaq.getByRole("button", { name: "How do I run OTS List locally?" }).click()
+  await expect(desktopFaq.locator('[data-slot="faq-answer"]')).toHaveCSS("animation-name", "faq-reveal")
+  await expect(desktopFaq.getByRole("button", { name: "How do I try the directory with sample data?" })).toHaveCSS("transform", "none")
+
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" })
   await page.goto("/")
   const faq = page.getByRole("region", { name: "Frequently asked questions" })
@@ -297,6 +308,7 @@ test("homepage FAQ opens by touch below the directory and clears the search dock
   await docker.tap()
   const answer = faq.getByRole("region", { name: "How do I run OTS List locally?" })
   await expect(answer).toContainText("docker compose up --build --detach --wait")
+  await expect(answer.locator('[data-slot="faq-answer"]')).toHaveCSS("animation-name", "none")
   const contribute = faq.getByRole("button", { name: "How can I contribute to OTS List?" })
   await contribute.tap()
   await expect(answer).toBeHidden()

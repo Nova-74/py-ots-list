@@ -1,6 +1,5 @@
 // Adapted from Rare UI FAQ. © 2026 Swami Malode. See THIRD_PARTY_RARE_UI.txt.
 import { ChevronDown } from "lucide-react"
-import { MotionConfig, motion } from "motion/react"
 import { Fragment, useId, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Button } from "./button"
 import { BrandImage } from "./layout"
@@ -14,10 +13,6 @@ const steps: Partial<Record<string, (index: number, last: number) => number>> = 
   Home: () => 0,
   End: (_, last) => last,
 }
-const shift = { type: "spring", visualDuration: 0.32, bounce: 0.1 } as const
-const send = { type: "spring", visualDuration: 0.38, bounce: 0.2 } as const
-const MotionButton = motion.create(Button)
-
 export function Faq({ items }: { items: FaqItem[] }) {
   const uid = useId()
   const [open, setOpen] = useState<string | null>(null)
@@ -33,27 +28,23 @@ export function Faq({ items }: { items: FaqItem[] }) {
     buttons[(next + buttons.length) % buttons.length].focus()
   }
 
-  return <MotionConfig reducedMotion="user">
-    <div data-slot="faq" className="faq-thread" onKeyDown={onKeyDown}>
-      {items.map(({ id, question, answer }) => {
-        const expanded = open === id
-        const questionId = `${uid}-${id}-question`
-        const answerId = `${uid}-${id}-answer`
-        return <Fragment key={id}>
-          <MotionButton variant="secondary" id={questionId} data-slot="faq-question" aria-expanded={expanded}
-            aria-controls={answerId} type="button" onClick={() => setOpen(expanded ? null : id)}
-            layout="position" layoutDependency={open} transition={shift}>
-            {question}<ChevronDown aria-hidden="true" />
-          </MotionButton>
-          <div id={answerId} role="region" aria-labelledby={questionId} hidden={!expanded}>
-            {expanded && <motion.div data-slot="faq-answer" initial={{ opacity: 0, y: 8, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }} transition={send} style={{ originX: 1, originY: 1 }}>
-              <div className="faq-reply">{answer}</div>
-              <span className="faq-avatar" aria-hidden="true"><BrandImage /></span>
-            </motion.div>}
-          </div>
-        </Fragment>
-      })}
-    </div>
-  </MotionConfig>
+  return <div data-slot="faq" className="faq-thread" onKeyDown={onKeyDown}>
+    {items.map(({ id, question, answer }) => {
+      const expanded = open === id
+      const questionId = `${uid}-${id}-question`
+      const answerId = `${uid}-${id}-answer`
+      return <Fragment key={id}>
+        <Button variant="secondary" id={questionId} data-slot="faq-question" aria-expanded={expanded}
+          className="transition-colors" aria-controls={answerId} type="button" onClick={() => setOpen(expanded ? null : id)}>
+          {question}<ChevronDown aria-hidden="true" />
+        </Button>
+        <div id={answerId} role="region" aria-labelledby={questionId} hidden={!expanded}>
+          {expanded && <div data-slot="faq-answer">
+            <div className="faq-reply">{answer}</div>
+            <span className="faq-avatar" aria-hidden="true"><BrandImage /></span>
+          </div>}
+        </div>
+      </Fragment>
+    })}
+  </div>
 }
