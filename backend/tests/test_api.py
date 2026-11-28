@@ -342,6 +342,25 @@ def test_publish_integrity(client, monkeypatch):
         add(user, "other.example")
 
 
+def test_existing_listing_metadata_is_checked_before_display(client):
+    row = add(account(), "status.example")
+    Server.objects.filter(pk=row.pk).update(
+        name="  \u202e  ",
+        engine="  Example\u200b   engine  ",
+        client="Preview channel",
+        experience="double XP",
+        website="http://127.0.0.1",
+    )
+    directory = client.get("/api/servers").json()
+    assert directory["clients"] == []
+    (listing,) = directory["items"]
+    assert listing["name"] == "status.example"
+    assert listing["engine"] == "Example engine"
+    assert listing["client"] == listing["experience"] == listing["website"] == ""
+    detail = client.get(f"/api/servers/{row.pk}").json()
+    assert detail["website"] == ""
+
+
 def test_sort_and_history(client):
     user = account()
     instant = now()

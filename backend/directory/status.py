@@ -3,7 +3,8 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from unicodedata import category, normalize
+from urllib.parse import urlsplit, urlunsplit
 from xml.etree.ElementTree import ParseError
 
 from defusedxml.common import DefusedXmlException
@@ -14,6 +15,9 @@ MAX_RESPONSE = 65536
 PROBE_TIMEOUT = 4
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 NUMBER = re.compile(r"[0-9]{1,10}")
+CLIENT_VERSION = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,4}){0,2}")
+EXPERIENCE_RATE = re.compile(r"x?[0-9]{1,10}(?:\.[0-9]{1,8})?x?")
+WEB_SUFFIX = re.compile(r"(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})")
 IPV4_SPECIAL = ipaddress.ip_network("192.0.0.0/24")
 IPV6_PUBLIC = ipaddress.ip_network("2000::/3")
 
@@ -71,41 +75,73 @@ def public_ip(value):
     return address
 
 
+def display_text(value, limit):
+    text = "".join(char for char in value if char.isspace() or not category(char).startswith("C"))
+    return " ".join(normalize("NFC", text).split())[:limit].rstrip()
+
+
+def client_version(value):
+    return value if CLIENT_VERSION.fullmatch(value) else ""
+
+
+def experience_rate(value):
+    value = value.strip().lower()
+    if not EXPERIENCE_RATE.fullmatch(value):
+        return ""
+    return value.strip("x") + "x" if value.startswith("x") else value
+
+
 def website_url(value):
+    if len(value) > 200 or any(
+        char == "\\" or char.isspace() or category(char).startswith("C") for char in value
+    ):
+        return ""
     try:
         parsed = urlsplit(value)
-        if (
-            parsed.scheme in {"https", "http"}
-            and parsed.hostname
-            and not parsed.username
-            and not parsed.password
-        ):
-            return value[:200]
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
+            return ""
+        host = normalize_host(parsed.hostname)
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            suffix = host.rsplit(".", 1)[-1]
+            if not WEB_SUFFIX.fullmatch(suffix) or suffix in {"local", "localhost"}:
+                return ""
+        else:
+            public_ip(address)
+            if address.version == 6:
+                host = f"[{address}]"
+        port = parsed.port
+        if port == 0:
+            return ""
+        authority = host if port is None else f"{host}:{port}"
+        url = urlunsplit((parsed.scheme, authority, parsed.path, parsed.query, parsed.fragment))
+        return url if len(url) <= 200 else ""
     except ValueError:
-        pass
-    return ""
+        return ""
 
 
 def parse_status(raw, host):
     try:
         root = fromstring(raw, forbid_dtd=True, forbid_entities=True, forbid_external=True)
-    except (ParseError, DefusedXmlException) as error:
+    except (ParseError, DefusedXmlException, LookupError, ValueError) as error:
         raise StatusError("invalid_status") from error
-    players, info = root.find("players"), root.find("serverinfo")
-    if root.tag != "tsqp" or players is None or info is None:
+    players_nodes, info_nodes = root.findall("players"), root.findall("serverinfo")
+    if root.tag != "tsqp" or len(players_nodes) != 1 or len(info_nodes) != 1:
         raise StatusError("invalid_status")
+    players, info = players_nodes[0], info_nodes[0]
     counts = [players.get(key, "") for key in ("online", "max", "peak")]
     if not all(map(NUMBER.fullmatch, counts)) or max(map(int, counts)) > 4294967295:
         raise StatusError("invalid_status")
     country = info.get("location", "").upper()
     rates = root.find("rates")
     return Status(
-        info.get("servername", "").strip()[:120] or host[:120],
+        display_text(info.get("servername", ""), 120) or host[:120],
         country if re.fullmatch(r"[A-Z]{2}", country) else "",
-        info.get("client", "")[:32],
-        " ".join(filter(None, [info.get("server", ""), info.get("version", "")]))[:80],
+        client_version(info.get("client", "")),
+        display_text(f"{info.get('server', '')} {info.get('version', '')}", 80),
         website_url(info.get("url", "")),
-        rates.get("experience", "")[:32] if rates is not None else "",
+        experience_rate(rates.get("experience", "")) if rates is not None else "",
         *map(int, counts),
     )
 

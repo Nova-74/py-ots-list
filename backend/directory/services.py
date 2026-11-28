@@ -10,7 +10,7 @@ from django.utils.timezone import now
 from .demo import BY_HOST
 from .discord import invite_data
 from .models import RateWindow, Sample, Server, public_pvp
-from .status import StatusError, probe
+from .status import StatusError, client_version, display_text, experience_rate, probe, website_url
 
 POLL_INTERVAL = timedelta(minutes=5)
 STALE_AFTER = timedelta(minutes=15)
@@ -53,17 +53,17 @@ def serialize(server, current_time, owner=False, include_document=False):
     status = state(server, current_time)
     data = {
         "id": server.pk,
-        "name": server.name,
+        "name": display_text(server.name, 120) or server.host[:120],
         "listing": server.listing,
         "host": server.host,
         "port": server.port,
         "country": server.country,
         "pvp": public_pvp(server.pvp),
-        "client": server.client,
-        "engine": server.engine,
-        "website": server.website,
+        "client": client_version(server.client),
+        "engine": display_text(server.engine, 80),
+        "website": server.website if settings.DEMO else website_url(server.website),
         "description": server.description,
-        "experience": server.experience,
+        "experience": experience_rate(server.experience),
         "players": server.players if status == "online" else None,
         "maximum": server.maximum,
         "peak": server.peak,

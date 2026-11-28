@@ -38,6 +38,9 @@ def test_protocol_fixture(source, expected):
         b"<tsqp/>",
         b"<tsqp><players/></tsqp>",
         b"<tsqp><serverinfo/></tsqp>",
+        b'<?xml version="1.0" encoding="x-fixture"?><tsqp/>',
+        TFS.replace(b"</tsqp>", b'<players online="12" peak="20" max="100"/></tsqp>'),
+        TFS.replace(b"</tsqp>", b"<serverinfo/></tsqp>"),
         b'<!DOCTYPE tsqp [<!ENTITY e SYSTEM "file:///etc/passwd">]><tsqp>&e;</tsqp>',
         TFS.replace(b'online="12"', b'online="-1"'),
         TFS.replace(b'online="12"', b'online="4294967296"'),
@@ -113,6 +116,41 @@ def test_public_addresses_and_website():
     assert status.website_url("https://user:secret@example.com") == ""
     assert status.website_url("https://:secret@example.com") == ""
     assert status.website_url("http://example.com") == "http://example.com"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("HTTPS://ŻÓŁĆ.Example:8443/p?lang=pl#info", "https://xn--kda4b0koi.example:8443/p?lang=pl#info"),
+        ("https://[2001:4860:0::8888]/a", "https://[2001:4860::8888]/a"),
+        ("https://8.8.8.8/a", "https://8.8.8.8/a"),
+        ("https://world.local", ""),
+        ("https://world.example1", ""),
+        ("http://127.0.0.1", ""),
+        ("https://example.com:0", ""),
+        ("https://example.com:65536", ""),
+        ("https://example.com/a\\b", ""),
+        ("https://example.com/a b", ""),
+        ("https://example.com/a\u200bb", ""),
+        ("https://example.com/" + "a" * 200, ""),
+        ("https://żółć.example/" + "a" * 179, ""),
+    ],
+)
+def test_website_url_is_canonical_and_bounded(value, expected):
+    assert status.website_url(value) == expected
+
+
+def test_status_cleans_optional_metadata_without_losing_player_counts():
+    source = TFS.decode().replace('servername="Atlas"', 'servername="  Cafe\u0301\u202e  North  "')
+    source = source.replace('client="10.98"', 'client="Preview channel"')
+    source = source.replace('server="The Forgotten Server"', 'server="  The Forgotten\u200b   Server  "')
+    source = source.replace('experience="3"', 'experience="double XP"')
+    assert status.parse_status(source.encode(), "status.example.com") == status.Status(
+        "Café North", "PL", "", "The Forgotten Server 1.4", "https://example.com", "", 12, 100, 20
+    )
+    assert status.display_text("Server name", 7) == "Server"
+    assert status.client_version("15.25.1") == "15.25.1"
+    assert status.experience_rate(" x2.5 ") == "2.5x"
 
 
 def test_resolver_rejects_mixed_answers_and_rebinding(monkeypatch):

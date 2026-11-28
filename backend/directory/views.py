@@ -47,7 +47,7 @@ from .descriptions import MAX_TEXT, InvalidDescription, check_text, validate_doc
 from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
 from .models import PVP_TYPES, Account, DiscordSample, Sample, Server
 from .services import STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
-from .status import StatusError, normalize_host, probe
+from .status import StatusError, client_version, normalize_host, probe
 
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 50
@@ -314,7 +314,7 @@ def directory(request):
     direction = request.GET.get("direction")
     if direction not in ("asc", "desc"):
         direction = default_direction
-    client_version = NullIf("client", Value(""))
+    saved_version = NullIf("client", Value(""))
     client_separator = StrIndex("client", Value("."))
     rows = rows.alias(
         sort_name=Lower("name"),
@@ -323,12 +323,12 @@ def directory(request):
             When(online, then=Value(0)), When(last_checked__lt=cutoff, then=Value(2)), default=Value(1)
         ),
         uptime_ratio=ExpressionWrapper(F("successful_checks") * 1.0 / F("total_checks"), FloatField()),
-        client_major=Cast(client_version, IntegerField()),
+        client_major=Cast(saved_version, IntegerField()),
         client_minor=Case(
             When(client__contains=".", then=Cast(Substr("client", client_separator + 1), IntegerField())),
             default=Value(0),
         ),
-        sort_client=client_version,
+        sort_client=saved_version,
         sort_discord=Case(
             When(
                 discord_invite__status="verified",
@@ -355,7 +355,7 @@ def directory(request):
             "pages": pages,
             "summary": summary,
             "countries": countries,
-            "clients": options(base, "client"),
+            "clients": [value for value in options(base, "client") if client_version(value)],
         }
     )
 
