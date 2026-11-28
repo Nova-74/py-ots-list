@@ -131,8 +131,8 @@ export function App() {
         </Box>
         <Box className="actions">
           {active?.email ? <>
-            <Button variant="ghost" size="sm" asChild><Link to="/account/listings">{t("myServers")}</Link></Button>
-            <Button variant="outline" size="sm" onClick={signOut}>{t("signOut")}</Button>
+            <Button size="sm" asChild><Link to="/account/listings">{t("myServers")}</Link></Button>
+            <Button variant="ghost" size="sm" onClick={signOut}>{t("signOut")}</Button>
           </> : <>
             <Button variant="ghost" size="sm" onClick={() => openDialog("sign-in", false)}>{t("signIn")}</Button>
             <Button size="sm" onClick={() => openDialog("sign-up", false)}>{t("signUp")}</Button>
