@@ -450,6 +450,9 @@ describe("server information", () => {
     expect(directoryInvite).toHaveAttribute("href", discord.url)
     expect(directoryInvite).toHaveAttribute("rel", "nofollow noopener noreferrer")
     expect(directoryInvite.querySelector('[data-slot="discord-icon"]')).toBeVisible()
+    fireEvent.click(directoryInvite)
+    fireEvent(directoryInvite, new MouseEvent("auxclick", { bubbles: true, button: 1 }))
+    fireEvent(screen.getByRole("link", { name: server.name }), new MouseEvent("auxclick", { bubbles: true, button: 2 }))
     fireEvent.click(screen.getByRole("link", { name: server.name }))
     const header = within((await screen.findByRole("heading", { name: server.name })).closest("header")!)
     const discordLink = header.getByRole("link", { name: "Discord" })
@@ -458,6 +461,10 @@ describe("server information", () => {
     expect(websiteLink).toHaveAttribute("href", server.website)
     expect(discordLink).toHaveAttribute("rel", "nofollow noopener noreferrer")
     expect(websiteLink).toHaveAttribute("rel", "nofollow noopener noreferrer")
+    for (const link of [discordLink, websiteLink]) {
+      fireEvent.click(link)
+      fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }))
+    }
     expect(discordLink.querySelector('[data-slot="discord-icon"]')).toBeVisible()
     expect(websiteLink.querySelector(".lucide-globe")).toBeVisible()
     expect(header.queryByRole("link", { name: "Back to directory" })).not.toBeInTheDocument()
@@ -594,11 +601,27 @@ describe("accounts and submissions", () => {
 
   it("edits, confirms, and withdraws a listing", async () => {
     session = member
-    routes["/api/servers/mine"] = { items: [{ ...server, discord: { status: "expired", url: "https://discord.gg/expired" } }] }
+    const traffic = { impressions: 0, listingClicks: 0, discordClicks: 0, websiteClicks: 0 }
+    routes["/api/servers/mine"] = { items: [
+      { ...server, traffic: { impressions: 200, listingClicks: 24, discordClicks: 7, websiteClicks: 13 }, discord: { status: "expired", url: "https://discord.gg/expired" } },
+      { ...bare, traffic },
+    ] }
     routes["PATCH /api/servers/42/manage"] = fail("invalid_input")
     routes["DELETE /api/servers/42/manage"] = { ok: true }
     visit("/account/listings")
-    await screen.findByText(server.name)
+    const sidebar = within(await screen.findByRole("navigation", { name: "My listings" }))
+    const first = sidebar.getByRole("button", { name: server.name })
+    const second = sidebar.getByRole("button", { name: bare.name })
+    expect(first).toHaveAttribute("aria-current", "true")
+    expect(screen.getByText("12%")).toBeVisible()
+    fireEvent.mouseEnter(second)
+    fireEvent.mouseLeave(sidebar.getByRole("button", { name: bare.name }).closest("nav")!)
+    fireEvent.focus(first)
+    fireEvent.blur(first)
+    fireEvent.click(second)
+    expect(second).toHaveAttribute("aria-current", "true")
+    expect(within(screen.getByRole("region", { name: "Listing traffic" })).getByText("—")).toBeVisible()
+    fireEvent.click(first)
     expect(screen.getByLabelText("Description")).toHaveValue(server.description)
     expect(screen.getByText("Discord invite expired")).toBeVisible()
     fill("Discord invite (optional)", "https://discord.gg/new")
@@ -608,15 +631,36 @@ describe("accounts and submissions", () => {
     click("Save changes")
     await screen.findByText("Changes saved.")
     expect(screen.getByText("Discord invite awaiting verification")).toBeVisible()
-    routes["PATCH /api/servers/42/manage"] = { ...server, discord: { status: "verified", url: "https://discord.gg/new" } }
+    fill("Description", "Updated listing")
+    routes["PATCH /api/servers/42/manage"] = { ...server, description: "Updated listing", discord: { status: "verified", url: "https://discord.gg/new" } }
     click("Save changes")
     await screen.findByText("Discord invite verified")
+    fireEvent.click(second)
+    fireEvent.click(first)
+    expect(screen.getByLabelText("Description")).toHaveValue("Updated listing")
     click("Withdraw listing")
-    expect(screen.getByText("Withdraw this listing from the public directory?")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Confirm withdrawal" })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole("button", { name: "Confirm withdrawal" }), { key: "Shift" })
+    fireEvent.keyDown(screen.getByRole("button", { name: "Confirm withdrawal" }), { key: "Escape" })
+    expect(screen.queryByRole("button", { name: "Confirm withdrawal" })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole("button", { name: "Withdraw listing" }), { key: "Escape" })
+    click("Withdraw listing")
+    click("Cancel")
+    expect(fetcher.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false)
+    click("Withdraw listing")
     routes["/api/servers/mine"] = { items: [] }
-    fireEvent.click(screen.getAllByRole("button", { name: "Withdraw listing" })[1])
+    click("Confirm withdrawal")
     await screen.findByText("You have no active listings.")
   })
+})
+
+it("shows sample listing metrics without editing in demo mode", async () => {
+  session = { ...member, demo: true }
+  routes["/api/servers/mine"] = { items: [{ ...server, traffic: { impressions: 100, listingClicks: 10, discordClicks: 4, websiteClicks: 8 } }] }
+  visit("/account/listings")
+  expect(await screen.findByText("Sample traffic · read-only demo")).toBeVisible()
+  expect(screen.getByText("10%")).toBeVisible()
+  expect(screen.queryByRole("button", { name: "Withdraw listing" })).not.toBeInTheDocument()
 })
 
 it("shows one retry toast for a failed request shared by several chart sections", async () => {

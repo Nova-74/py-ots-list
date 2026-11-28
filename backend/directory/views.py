@@ -38,9 +38,11 @@ from django.shortcuts import get_object_or_404
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.utils.timezone import now
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_safe
 
 from .analytics import RANGES, chart_data, daily_changes, daily_movers, latest_checks, span
+from .demo import BY_HOST
 from .discord import FRESHNESS, guild_invite, invite_code, public_guilds, public_summary
 from .models import PVP_TYPES, Account, DiscordSample, Sample, Server
 from .services import STALE_AFTER, ApiError, allow_destination, charge, publish, serialize
@@ -48,6 +50,12 @@ from .status import StatusError, normalize_host, probe
 
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 50
+TRAFFIC_FIELDS = {
+    "impressions": "directory_impressions",
+    "listingClicks": "directory_clicks",
+    "discordClicks": "discord_clicks",
+    "websiteClicks": "website_clicks",
+}
 # The shared catalog lists the exact displayed names in each language's alphabetical order.
 COUNTRY_RANKS = {
     locale: {code: index for index, code in enumerate(names)}
@@ -588,20 +596,56 @@ def submit(request):
     return JsonResponse(serialize(server, checked_at), status=201)
 
 
+@api("POST")
+def record_traffic(request):
+    data = body(request)
+    if not data or data.keys() - TRAFFIC_FIELDS.keys():
+        raise ApiError("invalid_input")
+    for ids in data.values():
+        if not isinstance(ids, list) or not 1 <= len(ids) <= PAGE_SIZE:
+            raise ApiError("invalid_input")
+        if any(type(pk) is not int or not 1 <= pk < 2**63 for pk in ids):
+            raise ApiError("invalid_input")
+    if not settings.DEMO:
+        with transaction.atomic():
+            charge((f"traffic-ip:{ip(request)}", 60, 180), ("traffic", 60, 3000))
+            for event, ids in data.items():
+                field = TRAFFIC_FIELDS[event]
+                public_servers().filter(pk__in=ids).update(**{field: F(field) + 1})
+    return HttpResponse(status=204)
+
+
 @api("GET", account=True)
 def mine(request):
+    scope = {"host__in": BY_HOST, "port": 7171} if settings.DEMO else {"submitted_by": request.user}
     listings = (
         with_listings(public_servers())
-        .filter(submitted_by=request.user)
+        .filter(**scope)
         .select_related("discord_invite__guild")
         .order_by("-created_at")
     )
     current_time = now()
-    return JsonResponse({"items": [serialize(row, current_time, owner=True) for row in listings]})
+    items = []
+    for row in listings:
+        if settings.DEMO:
+            impressions = 340 + 97 * row.pk % 3600
+            clicks = impressions * (5 + row.pk % 13) // 100
+            traffic = {
+                "impressions": impressions,
+                "listingClicks": clicks,
+                "discordClicks": clicks // 3,
+                "websiteClicks": clicks // 2,
+            }
+        else:
+            traffic = {event: getattr(row, field) for event, field in TRAFFIC_FIELDS.items()}
+        items.append({**serialize(row, current_time, owner=True), "traffic": traffic})
+    return JsonResponse({"items": items})
 
 
 @api("PATCH", "DELETE", account=True)
 def manage(request, server_id):
+    if settings.DEMO:
+        raise ApiError("demo_read_only", 403)
     user_listings = with_listings(public_servers()).filter(submitted_by=request.user)
     server = get_object_or_404(user_listings, pk=server_id)
     if request.method == "DELETE":
@@ -634,6 +678,7 @@ def brand_asset(request):
 
 
 @require_safe
+@ensure_csrf_cookie
 def shell(request, **kwargs):
     return HttpResponse(
         Path(settings.WHITENOISE_ROOT, "index.html").read_text(encoding="utf-8"),

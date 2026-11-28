@@ -16,6 +16,7 @@ urlpatterns = [
     path("api/servers", views.directory),
     path("api/servers/submit", views.submit),
     path("api/servers/mine", views.mine),
+    path("api/servers/traffic", views.record_traffic),
     path("api/servers/<int:listing>", views.detail),
     path("api/servers/by-listing/<slug:listing>", views.detail),
     path("api/servers/<int:server_id>/history", views.history),

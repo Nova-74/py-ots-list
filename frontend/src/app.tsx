@@ -99,7 +99,7 @@ export function App() {
     }, { replace: true })
   }
 
-  const directory = <DirectoryPage {...ui} />
+  const directory = <DirectoryPage {...ui} trackTraffic={!action} />
 
   return <>
     <ExternalLink className="skip" href="#content">{t("skip")}</ExternalLink>

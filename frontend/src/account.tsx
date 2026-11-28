@@ -1,5 +1,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { Box, BrandImage, Caption, Form, Link, PageHeader, Section, Subheading, Text } from "@/components/ui/layout"
+import { Box, BrandImage, Caption, FactLabel, FactList, FactValue, Form, Link, PageHeader, PageSection, Section, Subheading, Text } from "@/components/ui/layout"
+import { HookSidebar } from "@/components/ui/hook-sidebar"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
@@ -9,7 +11,7 @@ import { useSearchParams } from "react-router-dom"
 import { CheckCircle2, Eye, EyeOff, MailCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { type Server, type Session, useResource, write } from "./api"
+import { type ListingTraffic, type OwnedListing, type Server, type Session, useResource, write } from "./api"
 import { errorKey, pvpTypes } from "./i18n"
 import { address, Loaded, Pending, serverPath, type Ui } from "./shared"
 
@@ -60,14 +62,12 @@ function ListingFields({ t, server }: Pick<Ui, "t"> & { server?: Server }) {
   </>
 }
 
-function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & {
-  server: Server; onWithdraw: () => void
+function EditListing({ server, onSaved, onWithdraw, t, session, locale }: ListingProps & {
+  server: Server; onSaved: (server: Server) => void; onWithdraw: () => void
 }) {
   const [message, setMessage] = useState("")
-  const [current, setCurrent] = useState(server)
   const errors = useFormErrors(t)
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState(false)
 
   async function change(method: string, data: object) {
     setBusy(true)
@@ -77,7 +77,7 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
       errors.clear()
       if (method === "DELETE") onWithdraw()
       else {
-        setCurrent(updated)
+        onSaved(updated)
         setMessage(t("saved"))
       }
     } catch (failure) {
@@ -87,30 +87,56 @@ function EditListing({ server, onWithdraw, t, session, locale }: ListingProps & 
     }
   }
 
-  return <Form className="form-panel edit-listing" onInvalid={errors.onInvalid} onSubmit={(event) => {
+  return <PageSection title={t("editListing")} className="listing-edit-section"><Form className="form-panel edit-listing" onInvalid={errors.onInvalid} onSubmit={(event) => {
     event.preventDefault()
     void change("PATCH", Object.fromEntries(new FormData(event.currentTarget)))
   }}>
-    <Box><Subheading><Link to={serverPath(server.listing)}>{server.name}</Link></Subheading><Caption>{address(server)}</Caption></Box>
-    <ListingFields t={t} server={current} />
-    <Box className="button-row">
+    <ListingFields t={t} server={server} />
+    <Box className="button-row listing-edit-actions">
       <Button disabled={busy} type="submit">{t("save")}</Button>
-      <Button disabled={busy} type="button" variant="outline" onClick={() => setConfirm(!confirm)}>{t("withdraw")}</Button>
+      <DeleteButton label={t("withdraw")} confirmLabel={t("confirmWithdraw")} cancelLabel={t("cancel")}
+        disabled={busy} onConfirm={() => void change("DELETE", {})} />
     </Box>
-    {confirm && <Box className="button-row">
-      <Text>{t("confirmWithdraw")}</Text><Button disabled={busy} type="button" variant="destructive" onClick={() => void change("DELETE", {})}>{t("withdraw")}</Button>
-    </Box>}
     {message && <Text role="status">{message}</Text>}
-  </Form>
+  </Form></PageSection>
+}
+
+const trafficMetrics = ["impressions", "listingClicks", "discordClicks", "websiteClicks"] as const
+
+function TrafficOverview({ traffic, t, locale, demo }: Ui & { traffic: ListingTraffic; demo: boolean }) {
+  const count = new Intl.NumberFormat(locale)
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 })
+  return <PageSection title={t("listingTraffic")} description={<Text>{t(demo ? "sampleTraffic" : "trafficSinceStart")}</Text>}>
+    <FactList className="listing-metrics">
+      {trafficMetrics.map((metric) => <Box key={metric}><FactLabel>{t(metric)}</FactLabel><FactValue>{count.format(traffic[metric])}</FactValue></Box>)}
+      <Box title={t("clickRateHint")}><FactLabel>{t("clickRate")}</FactLabel><FactValue>{traffic.impressions ? percent.format(traffic.listingClicks / traffic.impressions) : "—"}</FactValue></Box>
+    </FactList>
+  </PageSection>
 }
 
 function MyListings(props: ListingProps) {
-  const load = useResource<{ items: Server[] }>("/servers/mine", props.locale)
-  return <Loaded load={load} t={props.t}>{({ items }) => items.length ?
-    items.map((server) => <EditListing key={server.id} server={server} onWithdraw={load.retry} {...props} />)
-    : <Text>{props.t("noListings")}</Text>}</Loaded>
-}
+  const { t, locale, session } = props
+  const [selected, setSelected] = useState<number>()
+  const [edits, setEdits] = useState<Record<number, Server>>({})
+  const load = useResource<{ items: OwnedListing[] }>("/servers/mine", locale)
+  return <Loaded load={load} t={t}>{({ items }) => {
+    const server = items.find(({ id }) => id === selected) ?? items[0]
+    if (!server) return <Text>{t("noListings")}</Text>
 
+    return <Box className="listing-workspace">
+      <HookSidebar label={t("myServers")} items={items.map(({ id, name }) => ({ id, label: name }))} value={server.id} onChange={setSelected} />
+      <Box className="listing-detail" key={server.id}>
+        <Box className="listing-heading">
+          <Box><Subheading>{server.name}</Subheading><Caption>{address(server)}</Caption></Box>
+          <Button variant="outline" size="sm" asChild><Link to={serverPath(server.listing)}>{t("viewListing")}</Link></Button>
+        </Box>
+        <TrafficOverview traffic={server.traffic} t={t} locale={locale} demo={session.demo} />
+        {!session.demo && <EditListing server={edits[server.id] ?? server} onWithdraw={load.retry}
+          onSaved={(updated) => setEdits((current) => ({ ...current, [updated.id]: updated }))} {...props} />}
+      </Box>
+    </Box>
+  }}</Loaded>
+}
 
 function SessionContent({ session, sessionError, t, children }: Context & {
   children: (active: Session) => ReactNode

@@ -6,6 +6,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Caption, ExternalLink, Form, Inline, Link, Nav, PageHeader, Section } from "@/components/ui/layout"
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Gamepad2, Globe2, Swords, X } from "lucide-react"
 import { type FormEvent } from "react"
+import { trackListingLink, useDirectoryTraffic } from "./traffic"
 import { useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -24,13 +25,14 @@ const columns = [
   { name: "exp", defaultDirection: "desc" },
 ] as const
 
-export function DirectoryPage({ t, locale }: Ui) {
+export function DirectoryPage({ t, locale, trackTraffic }: Ui & { trackTraffic: boolean }) {
   const [params, setParams] = useSearchParams()
   const filter = params.toString()
   const sort = params.get("sort")
   const requestParams = new URLSearchParams(params)
   if (sort === "country") requestParams.set("lang", locale)
   const directory = useResource<Directory>("/servers?" + requestParams, locale)
+  const traffic = useDirectoryTraffic(trackTraffic ? directory.data : undefined)
   const facets = directory.latest
   const results = { ...directory, data: directory.data ?? facets }
   const updating = !directory.data && !directory.error
@@ -116,7 +118,7 @@ export function DirectoryPage({ t, locale }: Ui) {
         />
       </Form>
     </Section>
-    <Section className="directory-results" aria-busy={updating}>
+    <Section ref={traffic.root} className="directory-results" aria-busy={updating}>
       <Loaded load={results} t={t}>{(data) => <>
         <Totals summary={data.summary} t={t} locale={locale} />
         <Table aria-label={t("directory")}>
@@ -133,7 +135,8 @@ export function DirectoryPage({ t, locale }: Ui) {
             })}
           </TableRow></TableHeader>
           <TableBody>{data.items.map((server) => <TableRow key={server.id} data-status={server.status}>
-            <TableCell><Link className="server-link" to={serverPath(server.listing)}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
+            <TableCell data-impression-id={server.id}><Link className="server-link" to={serverPath(server.listing)}
+              onClick={(event) => traffic.openListing(event, server.id)} onAuxClick={(event) => traffic.openListing(event, server.id)}>{server.name}</Link><Caption>{address(server)}</Caption><Inline className="sr-only">{t(server.status)}</Inline></TableCell>
             <TableCell className="number">
               {server.players ?? "—"} <Caption className="inline">/ {server.maximum || "∞"}</Caption>
               {server.dailyPlayerChange != null && <Caption className="player-change"
@@ -146,6 +149,7 @@ export function DirectoryPage({ t, locale }: Ui) {
               <Inline className="server-discord">
                 {server.discord?.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}
                 {server.discord?.url && <ExternalLink href={server.discord.url} target="_blank" rel="nofollow noopener noreferrer"
+                  onClick={(event) => trackListingLink(event, "discordClicks", server.id)} onAuxClick={(event) => trackListingLink(event, "discordClicks", server.id)}
                   className="server-discord-link" aria-label={t("joinDiscord")} title={t("joinDiscord")}><DiscordIcon /></ExternalLink>}
               </Inline>
             </TableCell>

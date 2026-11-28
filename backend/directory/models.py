@@ -88,6 +88,10 @@ class Server(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     hidden = models.BooleanField(default=False, db_index=True)
     blocked = models.BooleanField(default=False)
+    directory_impressions = models.PositiveBigIntegerField(default=0)
+    directory_clicks = models.PositiveBigIntegerField(default=0)
+    discord_clicks = models.PositiveBigIntegerField(default=0)
+    website_clicks = models.PositiveBigIntegerField(default=0)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["host", "port"], name="unique_status_endpoint")]

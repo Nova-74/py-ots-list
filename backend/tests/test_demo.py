@@ -51,6 +51,18 @@ def test_demo_seeds_and_updates_without_network(client, monkeypatch):
         receiver = Account.objects.create_user("demo-user@example.com")
         client.force_login(receiver)
         assert client.get("/api/session").json()["demo"] is True
+        owned = client.get("/api/servers/mine").json()["items"]
+        assert len(owned) == len(WORLDS)
+        assert all(item["traffic"]["impressions"] > item["traffic"]["listingClicks"] > 0 for item in owned)
+        assert client.delete(f"/api/servers/{row.pk}/manage").json() == {"error": "demo_read_only"}
+        assert (
+            client.post(
+                "/api/servers/traffic", {"impressions": [row.pk]}, content_type="application/json"
+            ).status_code
+            == 204
+        )
+        row.refresh_from_db()
+        assert row.directory_impressions == 0
         probe = AsyncMock()
         monkeypatch.setattr(services, "probe", probe)
         response = client.post(

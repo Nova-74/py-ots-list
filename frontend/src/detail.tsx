@@ -9,6 +9,7 @@ import { ButtonGroup } from "@/components/ui/button-group"
 import { historyRanges, type History, type HistoryRange, type Server, useResource } from "./api"
 import { region } from "./i18n"
 import { address, Loaded, serverPath, ServerStatus, type Ui } from "./shared"
+import { trackListingLink } from "./traffic"
 
 function PlayerChart({ id, t, locale }: Ui & { id: number }) {
   const [range, setRange] = useState<HistoryRange>("24h")
@@ -66,12 +67,14 @@ function ServerLinks({ server, t }: { server: Server; t: Ui["t"] }) {
   if (!discord && !server.website) return null
   return <Box className="server-actions">
     {discord && <Button asChild variant="outline" size="sm">
-      <ExternalLink href={discord} target="_blank" rel="nofollow noopener noreferrer">
+      <ExternalLink href={discord} target="_blank" rel="nofollow noopener noreferrer"
+        onClick={(event) => trackListingLink(event, "discordClicks", server.id)} onAuxClick={(event) => trackListingLink(event, "discordClicks", server.id)}>
         <DiscordIcon />{t("discord")}
       </ExternalLink>
     </Button>}
     {server.website && <Button asChild variant="outline" size="sm">
-      <ExternalLink href={server.website} target="_blank" rel="nofollow noopener noreferrer">
+      <ExternalLink href={server.website} target="_blank" rel="nofollow noopener noreferrer"
+        onClick={(event) => trackListingLink(event, "websiteClicks", server.id)} onAuxClick={(event) => trackListingLink(event, "websiteClicks", server.id)}>
         <Globe aria-hidden="true" />{t("website")}
       </ExternalLink>
     </Button>}

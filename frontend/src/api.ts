@@ -15,6 +15,8 @@ export type Server = {
   country: string; engine: string; website: string; description: string; experience: string;
   checkedAt: string; createdAt: string; discord?: DiscordListing | null;
 }
+export type ListingTraffic = { impressions: number; listingClicks: number; discordClicks: number; websiteClicks: number }
+export type OwnedListing = Server & { traffic: ListingTraffic }
 export type Summary = { servers: number; online: number; players: number; checkedAt: string | null }
 export type Directory = { items: (Server & { dailyPlayerChange?: number | null })[]; page: number; pages: number; summary: Summary; countries: string[]; clients: string[] }
 export type Stat = { servers: number; players: number }

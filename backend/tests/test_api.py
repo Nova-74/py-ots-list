@@ -218,7 +218,9 @@ def test_submit_and_manage(client, monkeypatch):
     probe.assert_awaited_with("status.example.com", 24151, views.allow_destination)
     assert Sample.objects.get().players == 0
     assert send(client, url, {**form, "port": 24151}).status_code == 409
-    assert client.get("/api/servers/mine").json()["items"] == [listing]
+    assert client.get("/api/servers/mine").json()["items"] == [
+        {**listing, "traffic": dict.fromkeys(views.TRAFFIC_FIELDS, 0)}
+    ]
     manage = f"/api/servers/{listing['id']}/manage"
     assert send(client, manage, {"description": " New "}, "patch").json()["description"] == "New"
     other = get_user_model().objects.create_user(email="other@example.com")
@@ -228,6 +230,65 @@ def test_submit_and_manage(client, monkeypatch):
     assert send(client, manage, {}, "delete").json() == {"ok": True}
     assert not Sample.objects.exists()
     assert client.get(f"/api/servers/{listing['id']}").status_code == 404
+
+
+def test_traffic_batches_are_bounded_csrf_checked_and_visible_only_to_owners(monkeypatch):
+    owner = account()
+    world = add(owner, "tracked.example")
+    hidden = add(owner, "hidden.example")
+    Server.objects.filter(pk=hidden.pk).update(hidden=True)
+    client = Client(enforce_csrf_checks=True)
+    endpoint = "/api/servers/traffic"
+    event = {"impressions": [world.pk, world.pk, hidden.pk, 9999]}
+    assert send(client, endpoint, event).status_code == 403
+    token = client.get("/api/session").json()["csrf"]
+
+    def report(value):
+        return send(client, endpoint, value, HTTP_X_CSRFTOKEN=token)
+
+    invalid = [
+        {},
+        {"other": [world.pk]},
+        {"impressions": "1"},
+        {"impressions": []},
+        {"impressions": [1] * 51},
+        {"impressions": [True]},
+        {"impressions": [0]},
+        {"impressions": [2**63]},
+    ]
+    for value in invalid:
+        assert report(value).status_code == 400
+    assert report(event).status_code == 204
+    assert (
+        report(
+            {"listingClicks": [world.pk], "discordClicks": [world.pk], "websiteClicks": [world.pk]}
+        ).status_code
+        == 204
+    )
+    assert report({"discordClicks": [world.pk]}).status_code == 204
+    hidden.refresh_from_db()
+    assert hidden.directory_impressions == 0
+    assert "traffic" not in client.get("/api/servers").json()["items"][0]
+    assert "traffic" not in client.get(f"/api/servers/{world.pk}").json()
+    assert client.get("/api/servers/mine").status_code == 401
+    client.force_login(get_user_model().objects.create_user(email="another@example.com"))
+    assert client.get("/api/servers/mine").json()["items"] == []
+    client.force_login(owner)
+    (listing,) = client.get("/api/servers/mine").json()["items"]
+    assert listing["traffic"] == {
+        "impressions": 1,
+        "listingClicks": 1,
+        "discordClicks": 2,
+        "websiteClicks": 1,
+    }
+
+    def limited(*_):
+        raise services.ApiError("rate_limited", 429)
+
+    monkeypatch.setattr(views, "charge", limited)
+    assert report(event).status_code == 429
+    world.refresh_from_db()
+    assert world.directory_impressions == 1
 
 
 def test_publish_integrity(client, monkeypatch):
