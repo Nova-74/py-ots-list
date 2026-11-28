@@ -44,22 +44,26 @@ function PlayerChart({ id, t, locale }: Ui & { id: number }) {
 
 function ServerInformation({ server, t, locale }: Ui & { server: Server }) {
   return <Box className="server-information">
-    <PageSection title={t("serverDetails")}>
+    {(server.descriptionDocument || server.description) && <PageSection title={t("description")} className="server-information-description">
       <ServerDescription document={server.descriptionDocument} plain={server.description} />
-      <FactList className="server-facts">
-        <Box><FactLabel>{t("client")}</FactLabel><FactValue>{server.client || "—"}</FactValue></Box>
-        <Box><FactLabel>{t("engine")}</FactLabel><FactValue>{server.engine || "—"}</FactValue></Box>
-        <Box><FactLabel>{t("country")}</FactLabel><FactValue>{server.country ? region(locale, server.country) : "—"}</FactValue></Box>
-        <Box><FactLabel>{t("pvp")}</FactLabel><FactValue>{server.pvp ? t(server.pvp) : "—"}</FactValue></Box>
-        <Box><FactLabel>{t("checked")}</FactLabel><FactValue>{new Date(server.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</FactValue></Box>
-      </FactList>
-    </PageSection>
-    {server.discord && <PageSection title={t("discord")}>
-      <FactList className="server-facts">
-        <Box><FactLabel>{t("discordMembers")}</FactLabel><FactValue>{server.discord.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}</FactValue></Box>
-        <Box><FactLabel>{t("discordOnline")}</FactLabel><FactValue>{server.discord.online == null ? "—" : `≈${server.discord.online.toLocaleString(locale)}`}</FactValue></Box>
-      </FactList>
     </PageSection>}
+    <Box className="server-information-data">
+      <PageSection title={t("serverDetails")}>
+        <FactList className="server-facts">
+          <Box><FactLabel>{t("client")}</FactLabel><FactValue>{server.client || "—"}</FactValue></Box>
+          <Box><FactLabel>{t("engine")}</FactLabel><FactValue>{server.engine || "—"}</FactValue></Box>
+          <Box><FactLabel>{t("country")}</FactLabel><FactValue>{server.country ? region(locale, server.country) : "—"}</FactValue></Box>
+          <Box><FactLabel>{t("pvp")}</FactLabel><FactValue>{server.pvp ? t(server.pvp) : "—"}</FactValue></Box>
+          <Box><FactLabel>{t("checked")}</FactLabel><FactValue>{new Date(server.checkedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</FactValue></Box>
+        </FactList>
+      </PageSection>
+      {server.discord && <PageSection title={t("discord")}>
+        <FactList className="server-facts">
+          <Box><FactLabel>{t("discordMembers")}</FactLabel><FactValue>{server.discord.members == null ? "—" : `≈${server.discord.members.toLocaleString(locale)}`}</FactValue></Box>
+          <Box><FactLabel>{t("discordOnline")}</FactLabel><FactValue>{server.discord.online == null ? "—" : `≈${server.discord.online.toLocaleString(locale)}`}</FactValue></Box>
+        </FactList>
+      </PageSection>}
+    </Box>
   </Box>
 }
 

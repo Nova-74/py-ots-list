@@ -259,6 +259,38 @@ test("register, verify and manage a listing, filter, chart and recover an accoun
   await expect(page.getByText("You have no active listings.")).toBeVisible()
 })
 
+test("server description sits left of details and Discord stacks below the details", async ({ page }) => {
+  await page.route("**/api/servers/by-listing/layout-fixture", (route) => route.fulfill({ json: {
+    id: 42, name: "Layout fixture", listing: "layout-fixture", host: "layout.example", port: 7171,
+    client: "15.25", engine: "Canary", country: "PL", pvp: "open", status: "online",
+    players: 10, maximum: 100, peak: 20, uptime: 99, checkedAt: "2026-11-28T00:00:00Z",
+    description: "Hunt along the river road.", discord: { members: 120, online: 24 },
+  } }))
+  await page.route("**/api/servers/42/history?*", (route) => route.fulfill({ json: { points: [] } }))
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/servers/layout-fixture")
+  const description = page.getByRole("region", { name: "Description", exact: true })
+  const details = page.getByRole("region", { name: "Server details" })
+  const discord = page.getByRole("region", { name: "Discord", exact: true })
+  await expect(description).toContainText("Hunt along the river road.")
+  await expect(details).toContainText("Canary")
+  await expect(discord).toContainText("≈120")
+  const boxes = () => Promise.all([description.boundingBox(), details.boundingBox(), discord.boundingBox()])
+  const [left, right, below] = await boxes()
+  expect(left!.x + left!.width).toBeLessThan(right!.x)
+  expect(left!.y).toBeCloseTo(right!.y)
+  expect(below!.x).toBeCloseTo(right!.x)
+  expect(below!.width).toBeCloseTo(right!.width)
+  expect(below!.y).toBeGreaterThan(right!.y + right!.height)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const [first, second, third] = await boxes()
+  expect(first!.x).toBeCloseTo(second!.x)
+  expect(second!.x).toBeCloseTo(third!.x)
+  expect(second!.y).toBeGreaterThan(first!.y + first!.height)
+  expect(third!.y).toBeGreaterThan(second!.y + second!.height)
+})
+
 test("mobile controls work by keyboard and persist appearance and language", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/")

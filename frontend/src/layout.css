@@ -183,15 +183,16 @@ dt { color: var(--muted-foreground); font-size: .8125rem; }
 .server-history-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 24px; }
 .server-history-summary > div { display: flex; align-items: baseline; gap: 6px; }
 .server-history-summary :is(dt, dd) { font-size: .75rem; }
-.server-information { display: flex; flex-wrap: wrap; column-gap: 48px; row-gap: 24px; margin-top: 32px; }
-.server-information > section { flex: 1 1 300px; min-width: 0; }
+.server-information { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 48px; margin-top: 32px; }
+.server-information-description { flex: 2 1 340px; min-width: 0; }
+.server-information-data { display: flex; flex: 1 1 280px; min-width: 0; flex-direction: column; gap: 24px; }
 .server-facts { display: flex; flex-direction: column; }
 .server-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 9px; }
 .server-facts > div + div { border-top: 1px solid var(--border); }
 .server-facts > div:first-child { padding-top: 0; }
 .server-facts dd { min-width: 0; overflow-wrap: anywhere; text-align: end; font-size: .875rem; }
 .server-facts dt { flex-shrink: 0; }
-.server-description { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 16px; }
+.server-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .description-field { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
 .description-editor { border: 1px solid var(--input); border-radius: var(--radius); }
 .description-editor:focus-within { border-color: var(--ring); }
